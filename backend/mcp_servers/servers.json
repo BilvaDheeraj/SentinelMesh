@@ -1,0 +1,24 @@
+{
+  "github": {
+    "command": "npx",
+    "args": ["-y", "@modelcontextprotocol/server-github"],
+    "transport": "stdio",
+    "env": {
+      "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_TOKEN}"
+    }
+  },
+  "terraform": {
+    "command": "npx",
+    "args": ["-y", "terraform-mcp-server"],
+    "transport": "stdio",
+    "env": {
+      "TF_TOKEN_app_terraform_io": "${TERRAFORM_CLOUD_TOKEN}",
+      "TERRAFORM_WORKSPACE": "${TERRAFORM_WORKSPACE}"
+    }
+  },
+  "ops-inspector": {
+    "command": "python",
+    "args": ["-m", "mcp_servers.servers.ops_inspector"],
+    "transport": "stdio"
+  }
+}
