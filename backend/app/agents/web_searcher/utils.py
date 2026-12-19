@@ -126,3 +126,81 @@ def web_search(
 def search_to_text(results: list[SearchResult]) -> str:
     """Flatten results into a single string for LLM ingestion."""
     return "\n".join(f"- {r.title}: {r.snippet}" for r in results)
+
+
+async def async_web_search(
+    query: str,
+    max_results: int = 3,
+    timeout: float = 3.0,
+) -> list[SearchResult]:
+    """Non-blocking DuckDuckGo search using AsyncClient with a short timeout."""
+    if not _AVAILABLE:
+        return []
+
+    results: list[SearchResult] = []
+    headers = {"User-Agent": "Mozilla/5.0 ops-pilot/1.0"}
+    params = {
+        "q": query,
+        "format": "json",
+        "no_redirect": "1",
+        "no_html": "1",
+        "skip_disambig": "1",
+    }
+    try:
+        async with httpx.AsyncClient(
+            timeout=timeout, follow_redirects=True, headers=headers
+        ) as client:
+            r = await client.get("https://api.duckduckgo.com/", params=params)
+            data = r.json()
+
+            abstract = data.get("AbstractText", "").strip()
+            abstract_url = data.get("AbstractURL", "")
+            abstract_src = data.get("AbstractSource", "")
+            if abstract:
+                results.append(
+                    SearchResult(
+                        title=abstract_src or query,
+                        snippet=abstract,
+                        url=abstract_url,
+                    )
+                )
+
+            for topic in data.get("RelatedTopics", [])[:max_results]:
+                text = topic.get("Text", "").strip()
+                first_url = topic.get("FirstURL", "")
+                if text and len(text) > 20:
+                    results.append(
+                        SearchResult(
+                            title=(first_url.split("/")[-1].replace("_", " ") if first_url else query),
+                            snippet=text,
+                            url=first_url,
+                        )
+                    )
+
+            if not results:
+                html_headers = {
+                    "User-Agent": (
+                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"
+                    ),
+                    "Accept": "text/html",
+                }
+                r_html = await client.post(
+                    "https://html.duckduckgo.com/html/",
+                    data={"q": query},
+                    headers=html_headers,
+                )
+                soup = BeautifulSoup(r_html.text, "html.parser")
+                for div in soup.select(".result")[:max_results]:
+                    title_el = div.select_one(".result__title")
+                    snippet_el = div.select_one(".result__snippet")
+                    url_el = div.select_one(".result__url")
+                    title = title_el.get_text(strip=True) if title_el else ""
+                    snippet = snippet_el.get_text(strip=True) if snippet_el else ""
+                    url = url_el.get_text(strip=True) if url_el else ""
+                    if title and snippet:
+                        results.append(SearchResult(title=title, snippet=snippet, url=url))
+    except Exception:
+        pass
+
+    return results[:max_results]

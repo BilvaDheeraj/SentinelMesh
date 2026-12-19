@@ -14,7 +14,8 @@ class Settings(BaseSettings):
     LLM_MODEL: str = "gpt-4o"
     LLM_TEMPERATURE: float = 0.0
     LLM_STREAMING: bool = True
-    LLM_MAX_RETRIES: int = 3
+    LLM_MAX_RETRIES: int = 1
+    LLM_TIMEOUT: float = 12.0
 
     # OpenAI / Azure-compatible
     OPENAI_API_KEY: str = ""
@@ -27,7 +28,7 @@ class Settings(BaseSettings):
 
     # Google Generative AI
     GOOGLE_API_KEY: str = ""
-    GOOGLE_MODEL: str = "gemini-3.5-flash"
+    GOOGLE_MODEL: str = "gemini-3.5-flash-lite"
 
     # OAuth clients
     GOOGLE_OAUTH_CLIENT_ID: str = ""
@@ -81,7 +82,7 @@ class Settings(BaseSettings):
     HINDSIGHT_BASE_URL: str = "https://api.hindsight.vectorize.io"
     HINDSIGHT_API_KEY: str = ""
     HINDSIGHT_BANK_ID: str = "sentinel-mesh-sre"
-    HINDSIGHT_RECALL_BUDGET: str = "mid"
+    HINDSIGHT_RECALL_BUDGET: str = "low"
 
     model_config = SettingsConfigDict(
         env_file=".env", env_file_encoding="utf-8", case_sensitive=False, extra="ignore"

@@ -20,7 +20,7 @@ export default function AgentConstellation({
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between px-1 mb-2">
-        <span className="text-[10px] font-mono uppercase tracking-widest text-chrome-dim">
+        <span className="text-[11px] font-display font-bold uppercase tracking-wider text-chrome-dim">
           Neural Agent Mesh ({enabledAgents.length}/13 active)
         </span>
       </div>
@@ -36,34 +36,34 @@ export default function AgentConstellation({
 
           const ringColor =
             runState === "running"
-              ? "#00f0ff"
+              ? "var(--holo)"
               : runState === "complete"
-                ? "#00ff9d"
+                ? "var(--plasma)"
                 : runState === "error"
-                  ? "#ff3b5c"
+                  ? "var(--ember)"
                   : agent.color;
 
           return (
             <motion.div
               key={agent.key}
               layout
-              whileHover={{ x: 2 }}
-              className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border transition-all ${
+              whileHover={{ x: 3 }}
+              className={`futuristic-glow-hover flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border transition-all ${
                 runState === "running"
-                  ? "border-holo/60 bg-holo/10 shadow-[0_0_16px_rgba(0,240,255,0.18)]"
+                  ? "border-holo/60 bg-holo/12 shadow-[0_0_18px_color-mix(in_srgb,var(--holo)_24%,transparent)]"
                   : runState === "complete"
-                    ? "border-plasma/35 bg-plasma/5"
+                    ? "border-plasma/35 bg-plasma/8"
                     : isEnabled
-                      ? "border-border-1 bg-surface-2/60"
-                      : "border-border-1/40 bg-surface-1/30 opacity-55"
+                      ? "border-border-1 bg-surface-2/75"
+                      : "border-border-1/40 bg-surface-1/40 opacity-55"
               }`}
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <div
                   className="relative w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
                   style={{
-                    background: `${ringColor}1a`,
-                    border: `1px solid ${ringColor}55`,
+                    background: `color-mix(in srgb, ${ringColor} 14%, transparent)`,
+                    border: `1px solid color-mix(in srgb, ${ringColor} 42%, transparent)`,
                   }}
                 >
                   {runState === "running" && (
@@ -78,14 +78,14 @@ export default function AgentConstellation({
 
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[11px] font-mono font-semibold text-chrome truncate">
+                    <span className="text-[13px] font-display font-semibold text-chrome truncate">
                       {agent.name}
                     </span>
                     <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-surface-3 text-chrome-dim">
                       {agent.badge}
                     </span>
                   </div>
-                  <p className="text-[10px] font-mono text-chrome-dim truncate">
+                  <p className="text-[11px] font-sans text-chrome-dim truncate">
                     {runState !== "idle"
                       ? `status: ${runState}`
                       : agent.statusHint}

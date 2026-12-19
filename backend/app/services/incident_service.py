@@ -43,6 +43,7 @@ class IncidentService:
                 event.step or "unknown",
                 event.status or "running",
                 json.dumps(event.data) if event.data else None,
+                commit=False,
             )
             if event.event == "result":
                 final_data = event.data or {}  # type: ignore[assignment]

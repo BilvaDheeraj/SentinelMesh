@@ -9,7 +9,9 @@ from langchain_core.runnables import RunnableConfig
 
 from app.core import BaseAgent, format_prompt
 from app.core.base_agent import _runtime_llm_signature
+from app.core.utils import extract_text
 from mcp_servers.mcp_client_manager import MCPClientManager
+from settings import settings
 
 from .models import TerraformScoutInput, TerraformScoutOutput
 
@@ -55,6 +57,14 @@ class TerraformScoutAgent(BaseAgent):
             self._initialized = True
 
     async def run(self, inp: TerraformScoutInput) -> TerraformScoutOutput:
+        if not settings.TERRAFORM_CLOUD_TOKEN and not settings.TERRAFORM_WORKSPACE:
+            return TerraformScoutOutput(
+                task=inp.task,
+                workspace=inp.workspace,
+                summary="Terraform MCP skipped — TERRAFORM_CLOUD_TOKEN / TERRAFORM_WORKSPACE not configured.",
+                tools_used=[],
+            )
+
         await self._initialize()
 
         user_message = format_prompt(
@@ -66,7 +76,7 @@ class TerraformScoutAgent(BaseAgent):
 
         config = RunnableConfig(
             configurable={"thread_id": f"terraform_scout_{inp.workspace}_{inp.task}"},
-            recursion_limit=20,
+            recursion_limit=8,
         )
 
         try:
@@ -79,7 +89,7 @@ class TerraformScoutAgent(BaseAgent):
                     },
                     config=config,
                 ),
-                timeout=60,
+                timeout=12.0,
             )
         except asyncio.TimeoutError:
             return TerraformScoutOutput(
@@ -91,7 +101,9 @@ class TerraformScoutAgent(BaseAgent):
 
         messages = response.get("messages", [])
         summary = (
-            messages[-1].content if messages and hasattr(messages[-1], "content") else str(response)
+            extract_text(messages[-1].content)
+            if messages and hasattr(messages[-1], "content")
+            else extract_text(response)
         )
 
         return TerraformScoutOutput(

@@ -8,9 +8,11 @@ Two agents run sequentially:
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
-from app.core.llm import get_llm
+from app.core.llm import ainvoke_with_google_fallback, get_llm, pick_agent_model
+from app.core.utils import extract_text
 from logger import logger
 from settings import settings
 
@@ -19,7 +21,7 @@ from .utils import WebSearchTool
 
 def _crewai_llm_string() -> str:
     provider = settings.LLM_PROVIDER.lower()
-    model = settings.LLM_MODEL
+    model = pick_agent_model("crew", settings.LLM_MODEL)
 
     if provider == "openai":
         return f"openai/{model}"
@@ -43,20 +45,26 @@ class IncidentAnalysisCrew:
 
     def _ensure_agents(self) -> tuple[Any, Any]:
         import os
-        from crewai import Agent
+        from crewai import Agent, LLM
 
         if settings.GOOGLE_API_KEY and not os.environ.get("GEMINI_API_KEY"):
             os.environ["GEMINI_API_KEY"] = settings.GOOGLE_API_KEY
 
-        crewai_llm = _crewai_llm_string()
+        crewai_llm_name = _crewai_llm_string()
         sig = (
-            crewai_llm,
+            crewai_llm_name,
             settings.OPENAI_API_KEY,
             settings.OPENAI_BASE_URL,
             settings.ANTHROPIC_API_KEY,
             settings.GOOGLE_API_KEY,
+            settings.LLM_TIMEOUT,
         )
         if self._intelligence_agent is None or self._synthesis_agent is None or self._llm_sig != sig:
+            crewai_llm: Any = LLM(
+                model=crewai_llm_name,
+                timeout=max(float(settings.LLM_TIMEOUT or 12.0), 5.0),
+                max_retries=1,
+            )
             self._intelligence_agent = Agent(
                 role="DevOps Intelligence Gatherer",
                 goal=(
@@ -66,13 +74,12 @@ class IncidentAnalysisCrew:
                 ),
                 backstory=(
                     "You are an elite SRE researcher who specialises in rapid context "
-                    "gathering during production incidents. You know that the fastest "
-                    "path to resolution is finding whether someone else has seen this "
-                    "failure before. You use DuckDuckGo to surface the most relevant "
-                    "external intelligence within minutes."
+                    "gathering during production incidents. You use DuckDuckGo to "
+                    "surface relevant external intelligence quickly and concisely."
                 ),
                 tools=[self._search_tool],
                 llm=crewai_llm,
+                max_iter=2,
                 verbose=False,
                 allow_delegation=False,
             )
@@ -80,24 +87,54 @@ class IncidentAnalysisCrew:
             self._synthesis_agent = Agent(
                 role="Incident Evidence Synthesiser",
                 goal=(
-                    "Take all gathered intelligence and synthesise it into a concise, "
-                    "structured enrichment report that the Root Cause Analysis agent "
-                    "can use as supplementary evidence."
+                    "Synthesise gathered intelligence into a concise structured "
+                    "enrichment report under 200 words for Root Cause Analysis."
                 ),
                 backstory=(
-                    "You are a seasoned incident commander who has managed hundreds of "
-                    "P0 incidents. You excel at filtering noise, identifying signal, and "
-                    "presenting findings in a clear, actionable format under extreme time "
-                    "pressure. You never speculate — every claim you make is backed by "
-                    "a source."
+                    "You are a seasoned incident commander managing urgent P0/P1 incidents "
+                    "who writes brief, source-backed summaries."
                 ),
                 tools=[],
                 llm=crewai_llm,
+                max_iter=1,
                 verbose=False,
                 allow_delegation=False,
             )
             self._llm_sig = sig
         return self._intelligence_agent, self._synthesis_agent
+
+    async def _fast_synthesis(
+        self,
+        service: str,
+        incident_type: str,
+        query: str,
+    ) -> str:
+        from app.agents.web_searcher.utils import async_web_search
+
+        results = await async_web_search(
+            f"{service} {incident_type} incident", max_results=3, timeout=2.5
+        )
+        raw_search = (
+            "\n".join(f"[{r.url}] {r.title}: {r.snippet}" for r in results)
+            if results
+            else "No external search matches."
+        )
+        msg = await ainvoke_with_google_fallback(
+            [
+                (
+                    "system",
+                    "Concisely (<140 words) synthesize web signals into: "
+                    "## Known Issues, ## Deployment Risk, ## Community Signal, ## Vendor Status.",
+                ),
+                (
+                    "human",
+                    f"Service: {service}\nType: {incident_type}\nQuery: {query[:300]}\nWeb:\n{raw_search}",
+                ),
+            ],
+            agent_name="crew",
+            timeout=8.0,
+        )
+        return extract_text(getattr(msg, "content", msg))
 
     async def run(
         self,
@@ -109,60 +146,37 @@ class IncidentAnalysisCrew:
     ) -> str:
         logger.info(f"[IncidentAnalysisCrew] Running for service={service}")
 
+        # In Google Free Tier mode, CrewAI's internal LiteLLM sequential loop costs 4-6 RPM calls
+        # without per-model rotation. Run our fast async 1-call intelligence synthesis directly so it
+        # completes in ~1s without saturating RPM quotas.
+        if settings.LLM_PROVIDER.lower() == "google":
+            return await self._fast_synthesis(service, incident_type, query)
+
         try:
             from crewai import Crew, Process, Task
         except ImportError:
             logger.warning("[IncidentAnalysisCrew] crewai package unavailable; using direct synthesis")
-            raw_search = self._search_tool._run(f"{service} {incident_type} incident")
-            llm = get_llm()
-            msg = await llm.ainvoke(
-                [
-                    (
-                        "system",
-                        "Synthesize web signals into ## Known Issues, ## Deployment Risk, ## Community Signal, ## Vendor Status.",
-                    ),
-                    (
-                        "human",
-                        f"Service: {service}\nType: {incident_type}\nQuery: {query}\nWeb: {raw_search}",
-                    ),
-                ]
-            )
-            return str(getattr(msg, "content", msg))
+            return await self._fast_synthesis(service, incident_type, query)
 
         intelligence_agent, synthesis_agent = self._ensure_agents()
 
         search_task = Task(
             description=(
-                f"Production incident reported:\n\n"
-                f"Query: {query}\n"
-                f"Primary service: {service}\n"
-                f"Incident type: {incident_type}\n"
-                f"Deployment version: {deployment_version or 'unknown'}\n"
-                f"Graph summary: {graph_summary}\n\n"
-                f"Search for:\n"
-                f"1. Known bugs in {service} version {deployment_version or 'latest'}.\n"
-                f"2. CVEs or security advisories for {service}.\n"
-                f"3. Community posts about {incident_type} incidents in {service}.\n"
-                f"4. The {service} changelog for version {deployment_version or 'latest'}.\n"
-                f"5. Any vendor status page entries in the last 24 hours.\n\n"
-                f"Return a numbered list of findings with source URLs."
+                f"Service: {service} | Type: {incident_type} | Release: {deployment_version or 'unknown'}\n"
+                f"Query: {query[:250]}\nGraph: {graph_summary[:250]}\n"
+                f"Run at most one web_search for known issues/regressions and list top findings concisely."
             ),
             agent=intelligence_agent,
-            expected_output="A numbered list of relevant findings, each with a source URL.",
+            expected_output="A brief numbered list of findings with source URLs.",
         )
 
         synthesis_task = Task(
             description=(
-                "Using the gathered intelligence, produce a structured enrichment "
-                "report with sections:\n\n"
-                "## Known Issues\n"
-                "## Deployment Risk\n"
-                "## Community Signal\n"
-                "## Vendor Status\n\n"
-                "Keep under 400 words. Cite all sources."
+                "Summarise into ## Known Issues, ## Deployment Risk, ## Community Signal, "
+                "## Vendor Status in under 200 words."
             ),
             agent=synthesis_agent,
-            expected_output="A structured markdown report with four sections.",
+            expected_output="A brief structured markdown report (<200 words).",
             context=[search_task],
         )
 
@@ -174,10 +188,14 @@ class IncidentAnalysisCrew:
         )
 
         try:
-            result = await crew.kickoff_async()
+            result = await asyncio.wait_for(crew.kickoff_async(), timeout=7.5)
             output: str = str(result)
             logger.info(f"[IncidentAnalysisCrew] Completed, {len(output)} chars")
             return output
         except Exception as exc:
-            logger.warning(f"[IncidentAnalysisCrew] Failed: {exc}")
-            return f"Web intelligence gathering failed: {exc}"
+            logger.warning(f"[IncidentAnalysisCrew] Timed out or failed ({exc}); using fast synthesis")
+            try:
+                return await self._fast_synthesis(service, incident_type, query)
+            except Exception as fb_exc:
+                logger.warning(f"[IncidentAnalysisCrew] Fast synthesis fallback failed: {fb_exc}")
+                return f"Web intelligence gathering failed: {exc}"

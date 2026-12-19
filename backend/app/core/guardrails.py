@@ -4,6 +4,7 @@ Security guardrails applied to all user-supplied input before it reaches an LLM.
 
 from __future__ import annotations
 
+import importlib.util
 import re
 from typing import Any
 
@@ -24,17 +25,35 @@ def _get_presidio_engines() -> tuple[Any | None, Any | None]:
     if _analyzer is not None and _anonymizer is not None:
         return _analyzer, _anonymizer
 
-    try:
-        from presidio_analyzer import AnalyzerEngine
-        from presidio_anonymizer import AnonymizerEngine
-    except ImportError:
+    # Only use Presidio if a lightweight spaCy model is already installed locally;
+    # otherwise fall back immediately to regex PII scrubbing instead of downloading 400 MB at runtime.
+    spacy_model = next(
+        (m for m in ("en_core_web_sm", "en_core_web_lg") if importlib.util.find_spec(m) is not None),
+        None,
+    )
+    if spacy_model is None:
         _PRESIDIO_AVAILABLE = False
-        logger.warning("[Guardrails] presidio not installed - using regex PII fallback")
+        logger.info("[Guardrails] No local spaCy model installed — using fast regex PII scrubber")
         return None, None
 
-    _analyzer = AnalyzerEngine()
-    _anonymizer = AnonymizerEngine()
-    return _analyzer, _anonymizer
+    try:
+        from presidio_analyzer import AnalyzerEngine
+        from presidio_analyzer.nlp_engine import NlpEngineProvider
+        from presidio_anonymizer import AnonymizerEngine
+
+        nlp_engine = NlpEngineProvider(
+            nlp_configuration={
+                "nlp_engine_name": "spacy",
+                "models": [{"lang_code": "en", "model_name": spacy_model}],
+            }
+        ).create_engine()
+        _analyzer = AnalyzerEngine(nlp_engine=nlp_engine, supported_languages=["en"])
+        _anonymizer = AnonymizerEngine()
+        return _analyzer, _anonymizer
+    except Exception as exc:
+        _PRESIDIO_AVAILABLE = False
+        logger.warning(f"[Guardrails] Presidio unavailable ({exc}) — using regex PII fallback")
+        return None, None
 
 
 _INJECTION_PATTERNS = [

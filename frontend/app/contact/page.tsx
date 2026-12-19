@@ -37,7 +37,7 @@ export default function ContactPage() {
               <h1 className="font-display text-2xl font-bold">
                 Mission Support
               </h1>
-              <p className="text-xs font-mono text-chrome-dim">
+              <p className="text-sm font-sans text-chrome-dim">
                 Contact the SentinelMesh engineering team
               </p>
             </div>
@@ -47,7 +47,7 @@ export default function ContactPage() {
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
-              className="p-5 rounded-xl bg-plasma/10 border border-plasma/40 text-xs font-mono text-plasma flex items-center gap-3"
+              className="p-5 rounded-xl bg-plasma/10 border border-plasma/40 text-sm font-sans text-plasma flex items-center gap-3"
             >
               <CheckCircle2 size={18} />
               <span>
@@ -58,7 +58,7 @@ export default function ContactPage() {
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
-                <label className="block text-xs font-mono text-chrome-dim mb-1.5">
+                <label className="block text-xs font-sans font-medium text-chrome-dim mb-1.5">
                   Operator Name
                 </label>
                 <input
@@ -66,11 +66,11 @@ export default function ContactPage() {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Alex Rivera"
-                  className="w-full bg-surface-2 border border-border-1 rounded-xl px-3.5 py-2.5 text-xs font-mono text-chrome focus:outline-none focus:border-holo"
+                  className="w-full bg-surface-2 border border-border-1 rounded-xl px-3.5 py-2.5 text-sm font-sans text-chrome focus:outline-none focus:border-holo"
                 />
               </div>
               <div>
-                <label className="block text-xs font-mono text-chrome-dim mb-1.5">
+                <label className="block text-xs font-sans font-medium text-chrome-dim mb-1.5">
                   Work Email
                 </label>
                 <input
@@ -79,11 +79,11 @@ export default function ContactPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="alex@company.io"
-                  className="w-full bg-surface-2 border border-border-1 rounded-xl px-3.5 py-2.5 text-xs font-mono text-chrome focus:outline-none focus:border-holo"
+                  className="w-full bg-surface-2 border border-border-1 rounded-xl px-3.5 py-2.5 text-sm font-sans text-chrome focus:outline-none focus:border-holo"
                 />
               </div>
               <div>
-                <label className="block text-xs font-mono text-chrome-dim mb-1.5">
+                <label className="block text-xs font-sans font-medium text-chrome-dim mb-1.5">
                   Message
                 </label>
                 <textarea
@@ -92,12 +92,12 @@ export default function ContactPage() {
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
                   placeholder="Describe your cluster topology, MCP setup question, or feedback..."
-                  className="w-full bg-surface-2 border border-border-1 rounded-xl px-3.5 py-2.5 text-xs font-mono text-chrome focus:outline-none focus:border-holo"
+                  className="w-full bg-surface-2 border border-border-1 rounded-xl px-3.5 py-2.5 text-sm font-chat text-chrome focus:outline-none focus:border-holo"
                 />
               </div>
               <button
                 type="submit"
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-holo to-plasma text-void font-display font-bold text-xs hover:scale-[1.02] transition-transform"
+                className="holo-shimmer futuristic-glow-hover inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-holo to-plasma text-void font-display font-bold text-xs hover:scale-[1.02] transition-transform"
               >
                 <Send size={14} />
                 Send Transmission

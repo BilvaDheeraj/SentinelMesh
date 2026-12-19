@@ -62,7 +62,7 @@ export default function HelpPage() {
           <h1 className="font-display text-4xl font-bold mb-3">
             SentinelMesh Documentation
           </h1>
-          <p className="text-xs sm:text-sm font-mono text-chrome-dim max-w-2xl">
+          <p className="text-sm sm:text-base font-sans text-chrome-dim max-w-2xl leading-relaxed">
             Reference guide for running incident triage across all 12 specialist
             agents, MCP connectors, and the Neo4j blast-radius graph.
           </p>
@@ -75,13 +75,14 @@ export default function HelpPage() {
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: i * 0.05 }}
-              className="glass-panel rounded-2xl p-6 border border-border-1"
+              whileHover={{ y: -4, scale: 1.01 }}
+              className="futuristic-glow-hover glass-panel rounded-2xl p-6 border border-border-1 hover:border-holo/60 transition-all"
             >
               <s.icon size={20} className="text-holo mb-3" />
               <h2 className="font-display font-bold text-base mb-1.5">
                 {s.title}
               </h2>
-              <p className="text-xs font-mono text-chrome-dim leading-relaxed">
+              <p className="text-sm font-sans text-chrome-dim leading-relaxed">
                 {s.text}
               </p>
             </motion.section>
@@ -100,9 +101,9 @@ export default function HelpPage() {
               <div key={item} className="flex items-start gap-2.5">
                 <CheckCircle2
                   size={15}
-                  className="text-plasma mt-0.5 shrink-0"
+                  className="text-plasma mt-1 shrink-0"
                 />
-                <p className="text-xs font-mono text-chrome-dim">{item}</p>
+                <p className="text-sm font-sans text-chrome-dim leading-relaxed">{item}</p>
               </div>
             ))}
           </div>
@@ -112,11 +113,11 @@ export default function HelpPage() {
           <h2 className="font-display font-bold text-lg mb-4">
             Agent Roster Reference (13 Nodes)
           </h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs font-mono">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm font-sans">
             {AGENT_CATALOG.map((a) => (
               <div
                 key={a.key}
-                className="p-3 rounded-xl bg-surface-2/70 border border-border-1 flex items-start gap-3"
+                className="p-3.5 rounded-xl bg-surface-2/70 border border-border-1 flex items-start gap-3"
               >
                 <a.icon
                   size={16}
@@ -124,8 +125,8 @@ export default function HelpPage() {
                   className="mt-0.5 shrink-0"
                 />
                 <div>
-                  <div className="font-bold text-chrome">{a.name}</div>
-                  <div className="text-chrome-dim text-[11px] mt-0.5">
+                  <div className="font-display font-bold text-chrome">{a.name}</div>
+                  <div className="font-sans text-chrome-dim text-[13px] leading-relaxed mt-0.5">
                     {a.role}
                   </div>
                 </div>
@@ -137,13 +138,13 @@ export default function HelpPage() {
         <div className="flex flex-wrap gap-3">
           <Link
             href="/chat"
-            className="px-5 py-3 rounded-xl bg-gradient-to-r from-holo to-plasma text-void font-display font-bold text-xs"
+            className="holo-shimmer futuristic-glow-hover px-5 py-3 rounded-xl bg-gradient-to-r from-holo to-plasma text-void font-display font-bold text-xs"
           >
             Open Command Console
           </Link>
           <Link
             href="/settings"
-            className="px-5 py-3 rounded-xl border border-border-2 text-chrome-dim font-mono text-xs hover:border-holo hover:text-holo"
+            className="px-5 py-3 rounded-xl border border-border-2 text-chrome-dim font-sans font-medium text-xs hover:border-holo hover:text-holo"
           >
             Configure Settings
           </Link>

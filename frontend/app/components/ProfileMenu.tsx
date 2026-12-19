@@ -85,7 +85,7 @@ export default function ProfileMenu() {
           whileHover={{ scale: 1.02 }}
           whileTap={{ scale: 0.98 }}
           onClick={() => setOpen((value) => !value)}
-          className="flex items-center gap-2 px-3 py-2 border border-border-1 rounded-lg glass-panel text-xs font-mono text-chrome-dim hover:border-holo hover:text-holo transition-colors"
+          className="flex items-center gap-2 px-3 py-2 border border-border-1 rounded-lg glass-panel text-[13px] font-sans font-medium text-chrome-dim hover:border-holo hover:text-holo transition-colors"
         >
           <span
             className={`w-2 h-2 rounded-full ${
@@ -116,14 +116,14 @@ export default function ProfileMenu() {
                   <Link
                     href="/profile"
                     onClick={() => setOpen(false)}
-                    className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-mono text-chrome-dim hover:bg-surface-2 hover:text-holo transition-colors"
+                    className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-sans text-chrome-dim hover:bg-surface-2 hover:text-holo transition-colors"
                   >
                     <User size={13} />
                     View profile
                   </Link>
                   <button
                     onClick={handleLogout}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-mono text-chrome-dim hover:bg-surface-2 hover:text-ember transition-colors"
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-sans text-chrome-dim hover:bg-surface-2 hover:text-ember transition-colors"
                   >
                     <LogOut size={13} />
                     Logout
@@ -133,7 +133,7 @@ export default function ProfileMenu() {
                 <Link
                   href="/login"
                   onClick={() => setOpen(false)}
-                  className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-mono text-chrome-dim hover:bg-surface-2 hover:text-holo transition-colors"
+                  className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-sans text-chrome-dim hover:bg-surface-2 hover:text-holo transition-colors"
                 >
                   <LogIn size={13} />
                   Sign in / Register
@@ -145,7 +145,7 @@ export default function ProfileMenu() {
               <Link
                 href="/settings"
                 onClick={() => setOpen(false)}
-                className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-mono text-chrome-dim hover:bg-surface-2 hover:text-holo transition-colors"
+                className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-sans text-chrome-dim hover:bg-surface-2 hover:text-holo transition-colors"
               >
                 <Settings size={13} />
                 Runtime Settings

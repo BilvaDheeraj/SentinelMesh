@@ -19,8 +19,8 @@ class WebSearchTool(_CrewBaseTool):
         "Input: a search query string. Returns: titles and snippets."
     )
 
-    def _run(self, query: str, max_results: int = 5) -> str:  # type: ignore[override]
-        results: list[SearchResult] = web_search(query, max_results=max_results)
+    def _run(self, query: str, max_results: int = 2) -> str:  # type: ignore[override]
+        results: list[SearchResult] = web_search(query, max_results=max_results, timeout=2)
         if not results:
             return "No results found."
         return "\n".join(f"[{r.url}] {r.title}: {r.snippet}" for r in results)

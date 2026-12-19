@@ -6,7 +6,9 @@ from pathlib import Path
 
 from app.core import BaseAgent, format_prompt
 from app.core.base_agent import _runtime_llm_signature
+from app.core.utils import extract_text
 from mcp_servers.mcp_client_manager import MCPClientManager
+from settings import settings
 
 from .models import RepoScoutInput, RepoScoutOutput
 from langchain.agents import create_agent
@@ -79,6 +81,15 @@ class RepoScoutAgent(BaseAgent):
     async def run(self, inp: RepoScoutInput) -> RepoScoutOutput:
         self._log(f"task='{inp.task}' repo={inp.owner}/{inp.repo}")
 
+        if not settings.GITHUB_TOKEN and inp.owner in ("unknown", ""):
+            return RepoScoutOutput(
+                owner=inp.owner,
+                repo=inp.repo,
+                task=inp.task,
+                summary="GitHub MCP skipped — GITHUB_TOKEN / GITHUB_REPO not configured in Settings.",
+                tools_used=[],
+            )
+
         await self._initialize()
 
         user_message = format_prompt(
@@ -91,7 +102,7 @@ class RepoScoutAgent(BaseAgent):
 
         config = RunnableConfig(
             configurable={"thread_id": f"repo_scout_{inp.owner}_{inp.repo}_{inp.task}"},
-            recursion_limit=20,
+            recursion_limit=8,
         )
 
         try:
@@ -104,10 +115,10 @@ class RepoScoutAgent(BaseAgent):
                     },
                     config=config,
                 ),
-                timeout=60,
+                timeout=12.0,
             )
         except asyncio.TimeoutError:
-            self._log("Timed out after 60 s", level="error")
+            self._log("Timed out after 12 s", level="error")
             return RepoScoutOutput(
                 owner=inp.owner,
                 repo=inp.repo,
@@ -119,9 +130,9 @@ class RepoScoutAgent(BaseAgent):
         messages = response.get("messages", [])
         if messages:
             last = messages[-1]
-            summary = last.content if hasattr(last, "content") else str(last)
+            summary = extract_text(last.content) if hasattr(last, "content") else extract_text(last)
         else:
-            summary = response.get("output", "No output produced.")
+            summary = extract_text(response.get("output", "No output produced."))
 
         return RepoScoutOutput(
             owner=inp.owner,

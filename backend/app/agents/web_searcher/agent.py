@@ -1,15 +1,17 @@
 from __future__ import annotations
 
+import asyncio
+
 from app.core import BaseAgent, format_prompt
 
 from .models import WebSearchInput, WebSearchOutput
-from .utils import search_to_text, web_search
+from .utils import async_web_search, search_to_text
 
 
 class WebSearcherAgent(BaseAgent):
     """
     Enriches incident context with real-time DuckDuckGo web intelligence.
-    Two strategies: Instant Answer API → HTML scrape fallback.
+    Runs search queries concurrently with tight timeouts.
     """
 
     def __init__(self, **kwargs) -> None:
@@ -28,15 +30,19 @@ class WebSearcherAgent(BaseAgent):
 
         queries = [
             inp.query,
-            f"{service} {incident_type} bug",
-            f"{service} incident post-mortem",
+            f"{service} {incident_type} incident",
         ]
         if deployment_version:
             queries.append(f"{service} {deployment_version} changelog")
 
+        batches = await asyncio.gather(
+            *(async_web_search(q, max_results=3, timeout=3.0) for q in queries[: min(inp.max_results, 3)]),
+            return_exceptions=True,
+        )
         all_results = []
-        for q in queries[: inp.max_results]:
-            all_results.extend(web_search(q, max_results=3))
+        for batch in batches:
+            if isinstance(batch, list):
+                all_results.extend(batch)
 
         seen: set[str] = set()
         unique = []
@@ -47,6 +53,13 @@ class WebSearcherAgent(BaseAgent):
 
         search_context = search_to_text(unique) if unique else "No results found."
         self._log(f"Found {len(unique)} unique results")
+
+        if not unique:
+            return WebSearchOutput(
+                results=[],
+                combined_context="No external web intelligence found for this internal service incident.",
+                queries_used=queries,
+            )
 
         user_msg = format_prompt(
             self._prompts["user_template"],

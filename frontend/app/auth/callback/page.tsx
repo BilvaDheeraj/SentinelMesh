@@ -25,7 +25,7 @@ function CallbackHandler() {
   }, [params, router]);
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-void text-chrome font-mono text-sm">
+    <div className="min-h-screen flex items-center justify-center bg-void text-chrome font-sans text-sm">
       <div className="glass-panel rounded-2xl p-6 border border-holo/40">
         {status}
       </div>
@@ -37,7 +37,7 @@ export default function OAuthCallbackPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen flex items-center justify-center bg-void text-chrome font-mono text-sm">
+        <div className="min-h-screen flex items-center justify-center bg-void text-chrome font-sans text-sm">
           Authenticating...
         </div>
       }

@@ -69,7 +69,7 @@ export default function ProfilePage() {
           </div>
           <div>
             <h1 className="font-display text-3xl font-bold">Operator Profile</h1>
-            <p className="text-xs font-mono text-chrome-dim">
+            <p className="text-sm font-sans text-chrome-dim">
               Identity and SentinelMesh integration status
             </p>
           </div>
@@ -78,7 +78,7 @@ export default function ProfilePage() {
         {!loading && !user && (
           <section className="glass-panel rounded-2xl p-6 border border-border-1 space-y-4">
             <h2 className="font-display font-bold text-lg">Not signed in</h2>
-            <p className="text-xs font-mono text-chrome-dim">
+            <p className="text-sm font-sans text-chrome-dim leading-relaxed">
               Sign in to sync incident history and encrypted integration keys
               with PostgreSQL.
             </p>
@@ -94,12 +94,12 @@ export default function ProfilePage() {
 
         {user && (
           <section className="border-beam glass-panel rounded-2xl p-6 flex items-center justify-between gap-4">
-            <div className="space-y-1 text-xs font-mono">
+            <div className="space-y-1 text-sm font-sans">
               <div className="text-lg font-display font-bold text-chrome">
                 {user.username}
               </div>
               <div className="text-chrome-dim">{user.email}</div>
-              <span className="inline-block px-2 py-0.5 rounded-full bg-plasma/10 border border-plasma/30 text-plasma text-[10px]">
+              <span className="inline-block px-2 py-0.5 rounded-full bg-plasma/10 border border-plasma/30 font-mono text-plasma text-[10px]">
                 {user.is_active ? "ACTIVE OPERATOR" : "INACTIVE"}
               </span>
             </div>
@@ -108,7 +108,7 @@ export default function ProfilePage() {
                 clearTokens();
                 setUser(null);
               }}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-ember/40 text-xs font-mono text-ember hover:bg-ember/15"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-ember/40 text-xs font-sans font-medium text-ember hover:bg-ember/15"
             >
               <LogOut size={14} />
               Logout
@@ -117,35 +117,41 @@ export default function ProfilePage() {
         )}
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="glass-panel rounded-2xl p-5 border border-border-1 space-y-2 text-xs font-mono">
-            <div className="flex items-center gap-2 text-holo font-semibold">
+          <motion.div
+            whileHover={{ y: -3 }}
+            className="futuristic-glow-hover glass-panel rounded-2xl p-5 border border-border-1 space-y-2 text-sm font-sans transition-all"
+          >
+            <div className="flex items-center gap-2 text-holo font-display font-semibold">
               <KeyRound size={15} />
               <span>LLM Runtime</span>
             </div>
-            <p className="text-chrome-dim">Provider: {llmSummary.provider}</p>
-            <p className="text-chrome-dim">Model: {llmSummary.model_name}</p>
+            <p className="text-chrome-dim">Provider: <span className="font-mono text-chrome">{llmSummary.provider}</span></p>
+            <p className="text-chrome-dim">Model: <span className="font-mono text-chrome">{llmSummary.model_name}</span></p>
             <p className="text-chrome-dim">
-              Key: {mask(llmSummary.api_key)}
+              Key: <span className="font-mono text-chrome">{mask(llmSummary.api_key)}</span>
             </p>
-          </div>
+          </motion.div>
 
-          <div className="glass-panel rounded-2xl p-5 border border-border-1 space-y-2 text-xs font-mono">
-            <div className="flex items-center gap-2 text-plasma font-semibold">
+          <motion.div
+            whileHover={{ y: -3 }}
+            className="futuristic-glow-hover glass-panel rounded-2xl p-5 border border-border-1 space-y-2 text-sm font-sans transition-all"
+          >
+            <div className="flex items-center gap-2 text-plasma font-display font-semibold">
               <Github size={15} />
               <span>GitHub MCP</span>
             </div>
             <p className="text-chrome-dim">
-              Repo: {ghSummary.github_repo || "Not set"}
+              Repo: <span className="font-mono text-chrome">{ghSummary.github_repo || "Not set"}</span>
             </p>
             <p className="text-chrome-dim">
-              Token: {mask(ghSummary.github_token)}
+              Token: <span className="font-mono text-chrome">{mask(ghSummary.github_token)}</span>
             </p>
-          </div>
+          </motion.div>
         </div>
 
         <Link
           href="/settings"
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-border-2 text-xs font-mono text-chrome hover:border-holo hover:text-holo"
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-border-2 text-xs font-sans font-medium text-chrome hover:border-holo hover:text-holo"
         >
           <Settings size={14} />
           Configure Settings

@@ -2,8 +2,30 @@ from __future__ import annotations
 
 import os
 from functools import lru_cache
+from typing import Any
 
 import yaml
+
+
+def extract_text(content: Any) -> str:
+    """Normalize LangChain message content (str or multi-part block list) into a plain string."""
+    if content is None:
+        return ""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts: list[str] = []
+        for item in content:
+            if isinstance(item, str):
+                parts.append(item)
+            elif isinstance(item, dict):
+                text = item.get("text")
+                if text:
+                    parts.append(str(text))
+            elif hasattr(item, "text") and getattr(item, "text"):
+                parts.append(str(getattr(item, "text")))
+        return "\n".join(parts) if parts else str(content)
+    return str(content)
 
 
 @lru_cache(maxsize=64)

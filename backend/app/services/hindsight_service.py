@@ -10,6 +10,7 @@ back to Hindsight's REST API via ``httpx`` otherwise.
 
 from __future__ import annotations
 
+import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Any, AsyncIterator
@@ -31,6 +32,9 @@ _SRE_BANK_MISSION = (
     "retain root causes, service blast-radius topologies, deployment regressions, "
     "Terraform IaC drift patterns, and verified remediation actions across incidents."
 )
+
+# Cache bank creation per process so subsequent turns skip the redundant 3-4s create_bank roundtrip.
+_ENSURED_BANKS: set[tuple[str, str]] = set()
 
 
 def _sdk_available() -> bool:
@@ -153,17 +157,25 @@ class HindsightService:
         if not self.enabled or self._is_cloud_without_key():
             return
 
+        cache_key = (self.base_url, target_bank)
+        if cache_key in _ENSURED_BANKS:
+            return
+
         try:
             if _sdk_available():
                 async with self._sdk_client() as client:
-                    await client.acreate_bank(
-                        bank_id=target_bank,
-                        name="SentinelMesh SRE Memory",
-                        mission=_SRE_BANK_MISSION,
+                    await asyncio.wait_for(
+                        client.acreate_bank(
+                            bank_id=target_bank,
+                            name="SentinelMesh SRE Memory",
+                            mission=_SRE_BANK_MISSION,
+                        ),
+                        timeout=6.0,
                     )
+                    _ENSURED_BANKS.add(cache_key)
                     return
 
-            async with httpx.AsyncClient(timeout=10.0) as client:
+            async with httpx.AsyncClient(timeout=6.0) as client:
                 await client.post(
                     f"{self.base_url}/v1/default/banks",
                     headers=self._headers(),
@@ -173,6 +185,7 @@ class HindsightService:
                         "mission": _SRE_BANK_MISSION,
                     },
                 )
+                _ENSURED_BANKS.add(cache_key)
         except Exception as exc:
             logger.debug(f"[Hindsight] ensure_bank skipped/ignored for {target_bank}: {exc}")
 
@@ -196,19 +209,24 @@ class HindsightService:
         try:
             if _sdk_available():
                 async with self._sdk_client() as client:
-                    await client.aretain(
-                        bank_id=target_bank,
-                        content=content,
-                        context=context,
-                        timestamp=ts,
-                        tags=tags or [],
+                    await asyncio.wait_for(
+                        client.aretain(
+                            bank_id=target_bank,
+                            content=content,
+                            context=context,
+                            timestamp=ts,
+                            tags=tags or [],
+                            retain_async=True,
+                        ),
+                        timeout=6.0,
                     )
             else:
-                async with httpx.AsyncClient(timeout=15.0) as client:
+                async with httpx.AsyncClient(timeout=6.0) as client:
                     res = await client.post(
                         f"{self.base_url}/v1/default/banks/{target_bank}/memories/retain",
                         headers=self._headers(),
                         json={
+                            "async": True,
                             "items": [
                                 {
                                     "content": content,
@@ -216,7 +234,7 @@ class HindsightService:
                                     "timestamp": ts,
                                     "tags": tags or [],
                                 }
-                            ]
+                            ],
                         },
                     )
                     res.raise_for_status()
@@ -248,17 +266,20 @@ class HindsightService:
         if not self.enabled or self._is_cloud_without_key():
             return MemoryRecallResponse(bank_id=target_bank, query=query, results=[])
 
-        recall_budget = budget or settings.HINDSIGHT_RECALL_BUDGET or "mid"
+        recall_budget = budget or settings.HINDSIGHT_RECALL_BUDGET or "low"
         try:
             raw_results: list[Any] = []
             if _sdk_available():
                 async with self._sdk_client() as client:
-                    res = await client.arecall(
-                        bank_id=target_bank,
-                        query=query,
-                        budget=recall_budget,
-                        max_tokens=max_tokens,
-                        types=types,
+                    res = await asyncio.wait_for(
+                        client.arecall(
+                            bank_id=target_bank,
+                            query=query,
+                            budget=recall_budget,
+                            max_tokens=min(max_tokens, 800),
+                            types=types,
+                        ),
+                        timeout=6.0,
                     )
                 if isinstance(res, dict):
                     raw_results = res.get("results", [])
@@ -328,7 +349,14 @@ class HindsightService:
             reflection_text = ""
             if _sdk_available():
                 async with self._sdk_client() as client:
-                    res = await client.areflect(bank_id=target_bank, query=query)
+                    res = await asyncio.wait_for(
+                        client.areflect(
+                            bank_id=target_bank,
+                            query=query,
+                            budget=settings.HINDSIGHT_RECALL_BUDGET or "low",
+                        ),
+                        timeout=3.0,
+                    )
                 if isinstance(res, dict):
                     reflection_text = str(res.get("text") or res.get("answer") or res)
                 elif hasattr(res, "text"):
@@ -336,7 +364,7 @@ class HindsightService:
                 else:
                     reflection_text = str(res)
             else:
-                async with httpx.AsyncClient(timeout=20.0) as client:
+                async with httpx.AsyncClient(timeout=3.0) as client:
                     res = await client.post(
                         f"{self.base_url}/v1/default/banks/{target_bank}/reflect",
                         headers=self._headers(),

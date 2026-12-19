@@ -585,7 +585,7 @@ export default function ChatPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 text-xs font-mono">
+        <div className="flex items-center gap-2 text-xs font-sans font-medium">
           <Link
             href="/settings"
             className="px-3 py-1.5 rounded-lg border border-border-1 text-chrome-dim hover:text-holo hover:border-holo transition-colors"
@@ -615,7 +615,7 @@ export default function ChatPage() {
               <button
                 key={tab}
                 onClick={() => setLeftTab(tab)}
-                className={`flex-1 relative py-1.5 rounded-lg text-xs font-mono transition-colors ${
+                className={`flex-1 relative py-1.5 rounded-lg text-xs font-sans font-medium transition-colors ${
                   leftTab === tab
                     ? "text-void font-bold"
                     : "text-chrome-dim hover:text-chrome"
@@ -644,7 +644,7 @@ export default function ChatPage() {
               <div className="space-y-3">
                 <button
                   onClick={handleNewSession}
-                  className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-holo/15 border border-holo/40 text-xs font-mono text-holo hover:bg-holo hover:text-void transition-all"
+                  className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-holo/15 border border-holo/40 text-xs font-sans font-semibold text-holo hover:bg-holo hover:text-void transition-all"
                 >
                   <Plus size={14} />
                   New Incident Session
@@ -654,7 +654,7 @@ export default function ChatPage() {
                   value={searchSessions}
                   onChange={(e) => setSearchSessions(e.target.value)}
                   placeholder="Search sessions..."
-                  className="w-full px-3 py-1.5 rounded-lg bg-surface-2 border border-border-1 text-xs font-mono text-chrome placeholder:text-chrome-dim/50 focus:outline-none focus:border-holo"
+                  className="w-full px-3 py-2 rounded-lg bg-surface-2 border border-border-1 text-xs font-sans text-chrome placeholder:text-chrome-dim/60 focus:outline-none focus:border-holo"
                 />
 
                 <div className="space-y-1.5">
@@ -670,7 +670,7 @@ export default function ChatPage() {
                     >
                       <div className="flex items-center gap-2 min-w-0">
                         <History size={12} className="text-holo shrink-0" />
-                        <span className="text-xs font-mono truncate">
+                        <span className="text-[13px] font-chat font-medium truncate">
                           {s.title}
                         </span>
                       </div>
@@ -702,7 +702,7 @@ export default function ChatPage() {
               <motion.div
                 initial={{ opacity: 0, y: -10 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="max-w-4xl mx-auto p-3.5 rounded-xl bg-ember/15 border border-ember/50 text-xs font-mono text-ember flex items-center justify-between gap-3"
+                className="max-w-4xl mx-auto p-3.5 rounded-xl bg-ember/15 border border-ember/50 text-sm font-sans text-ember flex items-center justify-between gap-3"
               >
                 <div className="flex items-center gap-2">
                   <AlertTriangle size={15} className="shrink-0" />
@@ -732,19 +732,19 @@ export default function ChatPage() {
                         : "glass-panel border border-border-1 w-full"
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2 mb-2">
-                      <span className="text-[10px] font-mono uppercase tracking-widest text-holo flex items-center gap-1.5">
+                    <div className="flex items-center justify-between gap-2 mb-2.5">
+                      <span className="text-[11px] font-display font-bold uppercase tracking-wider text-holo flex items-center gap-1.5">
                         {msg.role === "user" ? (
                           "OPERATOR QUERY"
                         ) : (
                           <>
-                            <Sparkles size={11} />
+                            <Sparkles size={12} />
                             SENTINELMESH INTELLIGENCE
                           </>
                         )}
                       </span>
                       {msg.structured?.severity && (
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-ember/15 border border-ember/40 text-ember">
+                        <span className="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-ember/15 border border-ember/40 text-ember">
                           {msg.structured.severity} •{" "}
                           {msg.structured.service ?? "unknown"}
                         </span>
@@ -756,7 +756,7 @@ export default function ChatPage() {
                         {msg.attachments.map((file) => (
                           <span
                             key={file}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-surface-2 border border-border-1 text-[10px] font-mono text-plasma"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-surface-2 border border-border-1 text-[11px] font-mono text-plasma"
                           >
                             <FileText size={10} />
                             {file}
@@ -765,18 +765,18 @@ export default function ChatPage() {
                       </div>
                     )}
 
-                    <div className="prose prose-invert prose-sm max-w-none text-xs sm:text-sm font-mono leading-relaxed text-chrome">
+                    <div className="chat-prose font-chat max-w-none text-[15px] leading-relaxed text-chrome">
                       <ReactMarkdown>{msg.content}</ReactMarkdown>
                     </div>
 
                     {msg.structured && (
-                      <div className="mt-4 pt-4 border-t border-border-1 grid grid-cols-1 md:grid-cols-2 gap-3 text-xs font-mono">
+                      <div className="mt-4 pt-4 border-t border-border-1 grid grid-cols-1 md:grid-cols-2 gap-3 text-sm font-chat">
                         {msg.structured.rootCause && (
-                          <div className="p-3 rounded-xl bg-surface-2/80 border border-border-1 md:col-span-2">
-                            <div className="text-[10px] text-holo uppercase tracking-wider mb-1">
+                          <div className="p-3.5 rounded-xl bg-surface-2/80 border border-border-1 md:col-span-2">
+                            <div className="text-[11px] font-display font-bold text-holo uppercase tracking-wider mb-1">
                               Root Cause Summary
                             </div>
-                            <p className="text-chrome">
+                            <p className="font-chat text-[14px] leading-relaxed text-chrome">
                               {msg.structured.rootCause}
                             </p>
                           </div>
@@ -784,21 +784,21 @@ export default function ChatPage() {
 
                         {msg.structured.remediationSteps &&
                           msg.structured.remediationSteps.length > 0 && (
-                            <div className="p-3 rounded-xl bg-surface-2/80 border border-plasma/25">
-                              <div className="text-[10px] text-plasma uppercase tracking-wider mb-1.5 flex items-center gap-1">
+                            <div className="p-3.5 rounded-xl bg-surface-2/80 border border-plasma/25">
+                              <div className="text-[11px] font-display font-bold text-plasma uppercase tracking-wider mb-1.5 flex items-center gap-1">
                                 <Shield size={11} />
                                 Immediate Remediation
                               </div>
-                              <ul className="space-y-1 text-[11px] text-chrome-dim">
+                              <ul className="space-y-1.5 text-[13px] font-chat text-chrome-dim">
                                 {msg.structured.remediationSteps.map(
                                   (step, sIdx) => (
                                     <li
                                       key={sIdx}
-                                      className="flex items-start gap-1.5"
+                                      className="flex items-start gap-1.5 leading-relaxed"
                                     >
                                       <CheckCircle2
-                                        size={12}
-                                        className="text-plasma mt-0.5 shrink-0"
+                                        size={13}
+                                        className="text-plasma mt-1 shrink-0"
                                       />
                                       <span>{step}</span>
                                     </li>
@@ -810,11 +810,11 @@ export default function ChatPage() {
 
                         {msg.structured.rollbackSteps &&
                           msg.structured.rollbackSteps.length > 0 && (
-                            <div className="p-3 rounded-xl bg-surface-2/80 border border-amber/25">
-                              <div className="text-[10px] text-amber uppercase tracking-wider mb-1.5">
+                            <div className="p-3.5 rounded-xl bg-surface-2/80 border border-amber/25">
+                              <div className="text-[11px] font-display font-bold text-amber uppercase tracking-wider mb-1.5">
                                 Rollback Plan
                               </div>
-                              <ul className="space-y-1 text-[11px] text-chrome-dim">
+                              <ul className="space-y-1.5 text-[13px] font-chat text-chrome-dim leading-relaxed">
                                 {msg.structured.rollbackSteps.map(
                                   (step, rIdx) => (
                                     <li key={rIdx}>• {step}</li>
@@ -834,7 +834,7 @@ export default function ChatPage() {
                             href={c.url}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-surface-2 border border-border-1 text-[10px] font-mono text-holo hover:border-holo transition-colors"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-surface-2 border border-border-1 text-[11px] font-sans text-holo hover:border-holo transition-colors"
                           >
                             <ExternalLink size={10} />
                             <span className="truncate max-w-[180px]">
@@ -852,7 +852,7 @@ export default function ChatPage() {
                 <motion.div
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
-                  className="glass-panel rounded-2xl p-4 border border-holo/40 flex items-center gap-3 text-xs font-mono text-holo"
+                  className="glass-panel rounded-2xl p-4 border border-holo/40 flex items-center gap-3 text-sm font-chat text-holo"
                 >
                   <div className="flex items-end gap-1 h-4">
                     <span className="w-1 h-full bg-holo eq-bar-1 rounded" />
@@ -875,7 +875,7 @@ export default function ChatPage() {
                       whileHover={{ y: -3, scale: 1.01 }}
                       whileTap={{ scale: 0.99 }}
                       onClick={() => submitQuery(prompt)}
-                      className="text-left p-3.5 rounded-xl glass-panel border border-border-1 hover:border-holo/50 text-xs font-mono text-chrome-dim hover:text-chrome transition-all"
+                      className="text-left p-3.5 rounded-xl glass-panel border border-border-1 hover:border-holo/50 text-[13px] font-chat leading-snug text-chrome-dim hover:text-chrome transition-all"
                     >
                       {prompt}
                     </motion.button>
@@ -971,7 +971,7 @@ export default function ChatPage() {
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={handleKeyDown}
                   placeholder="Describe the incident, paste stack traces, or ask SentinelMesh..."
-                  className="flex-1 resize-none rounded-xl bg-surface-2 border border-border-1 px-4 py-2.5 text-xs sm:text-sm font-mono text-chrome placeholder:text-chrome-dim/50 focus:outline-none focus:border-holo"
+                  className="flex-1 resize-none rounded-xl bg-surface-2 border border-border-1 px-4 py-2.5 text-sm sm:text-[15px] font-chat text-chrome placeholder:text-chrome-dim/60 focus:outline-none focus:border-holo"
                 />
 
                 {streaming ? (
@@ -984,11 +984,11 @@ export default function ChatPage() {
                     Stop
                   </button>
                 ) : (
-                  <button
-                    type="submit"
-                    disabled={!input.trim()}
-                    className="px-4 py-3 rounded-xl bg-gradient-to-r from-holo to-plasma text-void font-display font-bold text-xs flex items-center gap-1.5 shadow-[0_0_20px_rgba(0,240,255,0.3)] hover:scale-[1.02] transition-all disabled:opacity-40"
-                  >
+                    <button
+                      type="submit"
+                      disabled={!input.trim()}
+                      className="holo-shimmer futuristic-glow-hover px-4 py-3 rounded-xl bg-gradient-to-r from-holo to-plasma text-void font-display font-bold text-xs flex items-center gap-1.5 shadow-[0_0_20px_color-mix(in_srgb,var(--holo)_35%,transparent)] hover:scale-[1.02] transition-all disabled:opacity-40"
+                    >
                     <Send size={14} />
                     Analyze
                   </button>
@@ -1011,7 +1011,7 @@ export default function ChatPage() {
               <button
                 key={tab}
                 onClick={() => setRightTab(tab)}
-                className={`flex-1 relative py-1.5 rounded-lg text-[11px] font-mono transition-colors flex items-center justify-center gap-1.5 ${
+                className={`flex-1 relative py-1.5 rounded-lg text-xs font-sans font-medium transition-colors flex items-center justify-center gap-1.5 ${
                   rightTab === tab
                     ? "text-void font-bold"
                     : "text-chrome-dim hover:text-chrome"
@@ -1042,7 +1042,7 @@ export default function ChatPage() {
               ) : (
                 <div className="h-full flex flex-col items-center justify-center text-center p-6 border border-dashed border-border-1 rounded-xl">
                   <Sparkles size={26} className="text-holo/60 mb-3" />
-                  <p className="text-xs font-mono text-chrome-dim">
+                  <p className="text-xs sm:text-[13px] font-sans leading-relaxed text-chrome-dim">
                     Real-time SSE explainability cards appear here as each of
                     the 12 agents executes.
                   </p>

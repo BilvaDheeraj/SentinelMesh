@@ -18,11 +18,18 @@ consumed by the RootCauseFinderAgent and RemediatorAgent.
 
 from __future__ import annotations
 
-from app.core import BaseAgent, format_prompt
+import asyncio
+
+from app.core import BaseAgent, format_prompt, normalize_service_name
 from app.db.neo4j import get_neo4j_driver
 from logger import logger
 
-from .models import GraphAnalyzerQueryInput, GraphAnalyzerQueryOutput
+from .models import (
+    DependencyEdge,
+    GraphAnalyzerQueryInput,
+    GraphAnalyzerQueryOutput,
+    ServiceNode,
+)
 
 
 def _serialize_neo4j_value(value):
@@ -43,8 +50,22 @@ class GraphAnalyzerAgent(BaseAgent):
     # Neo4j queries
 
     async def _query_neo4j(self, service: str, entities: list[str]) -> dict:
+        slug = normalize_service_name(service)
         try:
             async with get_neo4j_driver().session() as session:
+                # Resolve canonical Neo4j Service node name (handles "Payment service" -> "payment-service" or "inventory" -> "inventory-service")
+                match_rec = await (
+                    await session.run(
+                        "MATCH (s:Service) "
+                        "WHERE s.name = $slug OR toLower(s.name) = toLower($raw) "
+                        "   OR s.name STARTS WITH $slug "
+                        "RETURN s.name AS name LIMIT 1",
+                        slug=slug,
+                        raw=service,
+                    )
+                ).single()
+                service = match_rec["name"] if match_rec and match_rec.get("name") else slug
+
                 # 1. Direct dependencies (1 hop)
                 deps = await (
                     await session.run(
@@ -229,30 +250,115 @@ class GraphAnalyzerAgent(BaseAgent):
 
     # Run
 
+    @staticmethod
+    def _build_output_from_raw(inp: GraphAnalyzerQueryInput, raw: dict) -> GraphAnalyzerQueryOutput:
+        team_by_svc = {
+            o["service"]: o.get("team")
+            for o in raw.get("ownership", [])
+            if o.get("service")
+        }
+        nodes_by_name: dict[str, ServiceNode] = {
+            inp.service: ServiceNode(
+                name=inp.service,
+                type="Service",
+                status="degraded",
+                team=team_by_svc.get(inp.service),
+            )
+        }
+        upstream_names: list[str] = []
+        downstream_names: list[str] = []
+        edges: list[DependencyEdge] = []
+        edge_keys: set[tuple[str, str, str]] = set()
+
+        def _add_edge(src: str, dst: str, rel: str) -> None:
+            k = (src, dst, rel)
+            if src and dst and k not in edge_keys:
+                edge_keys.add(k)
+                edges.append(DependencyEdge(source=src, target=dst, relation=rel))
+
+        for u in raw.get("upstream", []):
+            name = u.get("name")
+            if not name:
+                continue
+            if name not in upstream_names:
+                upstream_names.append(name)
+            nodes_by_name.setdefault(
+                name,
+                ServiceNode(
+                    name=name,
+                    type=str(u.get("type") or "Service"),
+                    status=str(u.get("status") or "healthy"),
+                    team=team_by_svc.get(name),
+                ),
+            )
+            _add_edge(name, inp.service, "DEPENDS_ON")
+
+        for d in raw.get("dependencies", []):
+            name = d.get("name")
+            if not name:
+                continue
+            if name not in downstream_names:
+                downstream_names.append(name)
+            nodes_by_name.setdefault(
+                name,
+                ServiceNode(
+                    name=name,
+                    type=str(d.get("type") or "Service"),
+                    status=str(d.get("status") or "healthy"),
+                    team=team_by_svc.get(name),
+                ),
+            )
+            _add_edge(inp.service, name, str(d.get("relation") or "DEPENDS_ON"))
+
+        for b in raw.get("blast_radius", []):
+            name = b.get("name")
+            if not name or name == inp.service:
+                continue
+            hops = int(b.get("hops") or 1)
+            if hops > 0 and name not in downstream_names:
+                downstream_names.append(name)
+            elif hops == 0 and name not in upstream_names:
+                upstream_names.append(name)
+            nodes_by_name.setdefault(
+                name,
+                ServiceNode(
+                    name=name,
+                    type=str(b.get("type") or "Service"),
+                    status=str(b.get("status") or "healthy"),
+                    team=team_by_svc.get(name),
+                ),
+            )
+
+        deployments = list(raw.get("deployments", []))
+        incidents = list(raw.get("incidents", [])) + list(raw.get("entity_incidents", []))
+        blast_count = len(set(downstream_names) | set(upstream_names))
+        summary = (
+            f"{inp.service} has {len(upstream_names)} upstream caller(s) "
+            f"({', '.join(upstream_names) or 'none'}) and {len(downstream_names)} downstream "
+            f"dependency node(s) ({', '.join(downstream_names) or 'none'}); "
+            f"blast radius={blast_count} nodes, {len(deployments)} recent deployment(s), "
+            f"{len(incidents)} related incident(s)."
+        )
+        return GraphAnalyzerQueryOutput(
+            affected_services=list(nodes_by_name.values()),
+            dependency_edges=edges,
+            upstream_services=upstream_names,
+            downstream_services=downstream_names,
+            blast_radius_count=blast_count,
+            recent_deployments=deployments,
+            related_incidents=incidents,
+            graph_summary=summary,
+        )
+
     async def run(self, inp: GraphAnalyzerQueryInput) -> GraphAnalyzerQueryOutput:
         self._log(f"Deep graph traversal for service={inp.service}")
-        raw = await self._query_neo4j(inp.service, inp.entities)
+        try:
+            raw = await asyncio.wait_for(self._query_neo4j(inp.service, inp.entities), timeout=4.0)
+        except Exception as exc:
+            logger.warning(f"[GraphAnalyzerAgent] Neo4j timeout/error ({exc}). Using mock.")
+            raw = self._mock_data(inp.service)
 
-        user_msg = format_prompt(
-            self._prompts["user_template"],
-            service=inp.service,
-            incident_type=inp.incident_type,
-            entities=inp.entities,
-            dependencies=raw["dependencies"],
-            upstream=raw["upstream"],
-            blast_radius=raw["blast_radius"],
-            deployments=raw["deployments"],
-            incidents=raw["incidents"],
-            runbooks=raw["runbooks"],
-            ownership=raw["ownership"],
-            config_changes=raw["config_changes"],
-            entity_incidents=raw["entity_incidents"],
-        )
-        messages = [
-            ("system", self._prompts["system"]),
-            ("human", user_msg),
-        ]
-        result: GraphAnalyzerQueryOutput = await self._chain.ainvoke(messages)
+        result = self._build_output_from_raw(inp, raw)
         self._log(
             f"blast_radius={result.blast_radius_count} services={len(result.affected_services)}"
         )

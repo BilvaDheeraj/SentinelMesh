@@ -14,28 +14,35 @@
   --surface-1: rgba(13, 18, 34, 0.78);
   --surface-2: rgba(20, 27, 48, 0.85);
   --surface-3: rgba(28, 38, 66, 0.9);
-  --border-1: rgba(0, 240, 255, 0.14);
-  --border-2: rgba(0, 240, 255, 0.32);
-  --chrome: #eef6ff;
-  --chrome-dim: #8a9bb8;
+  --border-1: rgba(0, 240, 255, 0.16);
+  --border-2: rgba(0, 240, 255, 0.34);
+  --chrome: #f3f7fc;
+  --chrome-dim: #a8b9d3;
+  --panel-shadow:
+    0 12px 32px -12px rgba(0, 0, 0, 0.55),
+    0 0 24px -10px rgba(0, 240, 255, 0.14);
 }
 
 [data-theme="light"] {
-  --holo: #0284c7;
-  --plasma: #059669;
-  --plasma-dim: #047857;
+  --holo: #0369a1;
+  --plasma: #047857;
+  --plasma-dim: #065f46;
   --quantum: #6d28d9;
   --amber: #b45309;
   --ember: #e11d48;
-  --void: #eef4fa;
-  --obsidian: #e3edf7;
-  --surface-1: rgba(255, 255, 255, 0.84);
-  --surface-2: rgba(241, 247, 253, 0.92);
-  --surface-3: rgba(226, 236, 248, 0.96);
-  --border-1: rgba(2, 132, 199, 0.18);
-  --border-2: rgba(2, 132, 199, 0.38);
-  --chrome: #0b1628;
-  --chrome-dim: #465b76;
+  --void: #f4f8ff;
+  --obsidian: #e6effc;
+  --surface-1: rgba(255, 255, 255, 0.88);
+  --surface-2: rgba(242, 247, 255, 0.95);
+  --surface-3: rgba(225, 236, 252, 0.98);
+  --border-1: rgba(3, 105, 161, 0.22);
+  --border-2: rgba(3, 105, 161, 0.42);
+  --chrome: #091426;
+  --chrome-dim: #334866;
+  --panel-shadow:
+    0 14px 36px -14px rgba(10, 30, 68, 0.14),
+    0 0 26px -6px rgba(14, 165, 233, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
 }
 
 * {
@@ -51,10 +58,110 @@ html {
 body {
   background: var(--void);
   color: var(--chrome);
-  font-family: var(--font-jetbrains-mono), "JetBrains Mono", monospace;
+  font-family: var(--font-sans), "Inter", system-ui, -apple-system, sans-serif;
+  font-size: 15px;
+  line-height: 1.6;
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   transition: background-color 0.35s ease, color 0.35s ease;
+}
+
+@layer base {
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-display), "Plus Jakarta Sans", system-ui, sans-serif;
+    letter-spacing: -0.02em;
+  }
+
+  p,
+  li,
+  label,
+  input,
+  textarea,
+  select,
+  button {
+    font-family: var(--font-sans), "Inter", system-ui, sans-serif;
+  }
+
+  code,
+  pre,
+  kbd,
+  samp {
+    font-family: var(--font-mono), "JetBrains Mono", monospace;
+  }
+}
+
+.chat-prose {
+  font-family: var(--font-chat), "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 0.95rem;
+  line-height: 1.72;
+  color: var(--chrome);
+}
+
+.chat-prose h1,
+.chat-prose h2,
+.chat-prose h3,
+.chat-prose h4 {
+  font-family: var(--font-display), "Plus Jakarta Sans", system-ui, sans-serif;
+  font-weight: 700;
+  color: var(--chrome);
+  margin-top: 1em;
+  margin-bottom: 0.4em;
+}
+
+.chat-prose p,
+.chat-prose li {
+  font-family: var(--font-chat), "IBM Plex Sans", system-ui, sans-serif;
+  color: var(--chrome);
+}
+
+.chat-prose p + p {
+  margin-top: 0.65em;
+}
+
+.chat-prose ul,
+.chat-prose ol {
+  padding-left: 1.25rem;
+  margin: 0.5em 0;
+}
+
+.chat-prose li + li {
+  margin-top: 0.25em;
+}
+
+.chat-prose strong {
+  color: var(--chrome);
+  font-weight: 600;
+}
+
+.chat-prose code {
+  font-family: var(--font-mono), "JetBrains Mono", monospace;
+  font-size: 0.84em;
+  padding: 0.12em 0.4em;
+  border-radius: 0.35rem;
+  background: var(--surface-3);
+  color: var(--holo);
+}
+
+.chat-prose pre {
+  font-family: var(--font-mono), "JetBrains Mono", monospace;
+  font-size: 0.82rem;
+  padding: 0.85rem 1rem;
+  border-radius: 0.75rem;
+  background: var(--void);
+  border: 1px solid var(--border-1);
+  overflow-x: auto;
+  margin: 0.75em 0;
+}
+
+.chat-prose pre code {
+  padding: 0;
+  background: transparent;
 }
 
 ::-webkit-scrollbar {
@@ -81,34 +188,56 @@ body {
 .cyber-grid {
   background-image:
     linear-gradient(
-      color-mix(in srgb, var(--holo) 7%, transparent) 1px,
+      color-mix(in srgb, var(--holo) 9%, transparent) 1px,
       transparent 1px
     ),
     linear-gradient(
       90deg,
-      color-mix(in srgb, var(--holo) 7%, transparent) 1px,
+      color-mix(in srgb, var(--holo) 9%, transparent) 1px,
       transparent 1px
     );
   background-size: 44px 44px;
 }
 
+[data-theme="light"] .cyber-grid {
+  background-image:
+    linear-gradient(rgba(14, 116, 144, 0.1) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(14, 116, 144, 0.1) 1px, transparent 1px);
+}
+
 .glass-panel {
   background: var(--surface-1);
-  backdrop-filter: blur(18px) saturate(140%);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(20px) saturate(155%);
+  -webkit-backdrop-filter: blur(20px) saturate(155%);
   border: 1px solid var(--border-1);
+  box-shadow: var(--panel-shadow);
+  transition:
+    border-color 0.25s ease,
+    box-shadow 0.3s ease,
+    transform 0.25s ease,
+    background-color 0.3s ease;
+}
+
+.glass-panel:hover {
+  border-color: color-mix(in srgb, var(--holo) 34%, var(--border-1));
 }
 
 .holo-text-glow {
-  text-shadow:
-    0 0 24px color-mix(in srgb, var(--holo) 55%, transparent),
-    0 0 56px color-mix(in srgb, var(--quantum) 35%, transparent);
+  filter: drop-shadow(0 0 18px color-mix(in srgb, var(--holo) 45%, transparent))
+    drop-shadow(0 0 36px color-mix(in srgb, var(--quantum) 28%, transparent));
+}
+
+[data-theme="light"] .holo-text-glow {
+  filter: drop-shadow(0 6px 18px rgba(3, 105, 161, 0.28))
+    drop-shadow(0 2px 6px rgba(109, 40, 217, 0.18));
 }
 
 .plasma-text-glow {
-  text-shadow:
-    0 0 20px color-mix(in srgb, var(--plasma) 60%, transparent),
-    0 0 48px color-mix(in srgb, var(--plasma) 30%, transparent);
+  filter: drop-shadow(0 0 16px color-mix(in srgb, var(--plasma) 50%, transparent));
+}
+
+[data-theme="light"] .plasma-text-glow {
+  filter: drop-shadow(0 4px 14px rgba(4, 120, 87, 0.26));
 }
 
 @property --beam-angle {
@@ -134,12 +263,13 @@ body {
   position: absolute;
   inset: -1px;
   border-radius: inherit;
-  padding: 1px;
+  padding: 1.5px;
   background: conic-gradient(
     from var(--beam-angle),
-    transparent 65%,
-    var(--holo) 82%,
-    var(--plasma) 92%,
+    transparent 55%,
+    var(--holo) 78%,
+    var(--plasma) 90%,
+    var(--quantum) 96%,
     transparent 100%
   );
   -webkit-mask:
@@ -148,15 +278,15 @@ body {
   -webkit-mask-composite: xor;
   mask-composite: exclude;
   pointer-events: none;
-  animation: border-beam-spin 5s linear infinite;
+  animation: border-beam-spin 4.5s linear infinite;
 }
 
 @keyframes shimmer-sweep {
   0% {
-    transform: translateX(-120%);
+    transform: translateX(-120%) skewX(-18deg);
   }
   100% {
-    transform: translateX(220%);
+    transform: translateX(260%) skewX(-18deg);
   }
 }
 
@@ -168,15 +298,15 @@ body {
   content: "";
   position: absolute;
   inset: 0;
-  width: 45%;
+  width: 42%;
   background: linear-gradient(
     90deg,
     transparent,
-    color-mix(in srgb, var(--holo) 16%, transparent),
+    rgba(255, 255, 255, 0.35),
     transparent
   );
-  transform: translateX(-120%);
-  animation: shimmer-sweep 4.5s ease-in-out infinite;
+  transform: translateX(-120%) skewX(-18deg);
+  animation: shimmer-sweep 3.6s ease-in-out infinite;
   pointer-events: none;
 }
 
@@ -186,15 +316,63 @@ body {
     transform: translate3d(0, 0, 0) scale(1);
   }
   33% {
-    transform: translate3d(3%, -4%, 0) scale(1.06);
+    transform: translate3d(4%, -5%, 0) scale(1.08);
   }
   66% {
-    transform: translate3d(-3%, 3%, 0) scale(0.96);
+    transform: translate3d(-4%, 4%, 0) scale(0.95);
   }
 }
 
 .aurora-orb {
-  animation: aurora-drift 16s ease-in-out infinite;
+  animation: aurora-drift 15s ease-in-out infinite;
+}
+
+@keyframes signal-flow {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 200% 50%;
+  }
+}
+
+.signal-stream-bar {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--holo) 35%,
+    var(--plasma) 65%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  animation: signal-flow 2.4s linear infinite;
+}
+
+@keyframes hud-ring-rotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.hud-orbit-ring {
+  animation: hud-ring-rotate 18s linear infinite;
+}
+
+@keyframes pulse-halo {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--holo) 38%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 22px 4px color-mix(in srgb, var(--plasma) 26%, transparent);
+  }
+}
+
+.futuristic-glow-hover:hover {
+  animation: pulse-halo 2.2s ease-in-out infinite;
 }
 
 @keyframes eq-bar {
@@ -218,6 +396,16 @@ body {
 }
 .eq-bar-4 {
   animation: eq-bar 0.9s ease-in-out 0.45s infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .border-beam::before,
+  .holo-shimmer::after,
+  .aurora-orb,
+  .signal-stream-bar,
+  .hud-orbit-ring {
+    animation: none !important;
+  }
 }
 
 /* ReactFlow overrides */

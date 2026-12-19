@@ -11,8 +11,14 @@ SentinelMesh is an autonomous multi-agent SRE incident command platform built fr
 Starts **Frontend (`:3000`) + Backend (`:8000`) + Postgres + Neo4j + Redis + Celery Worker/Beat + Hindsight Cloud**:
 
 ```bash
+# Run in background (returns to prompt; open http://localhost:3000 or stream logs below)
 docker compose up -d
+
+# Or run in foreground to see live backend/frontend startup logs directly in terminal:
+docker compose up
 ```
+
+> **Note:** `-d` runs containers in the background without printing `Uvicorn` / `Next.js` logs to your terminal. Wait ~10–15s for healthchecks, open http://localhost:3000, or run `docker compose logs -f backend frontend` to watch live logs.
 
 - **First-time build (or after changing dependencies):** `docker compose up -d --build`
 - **Include self-hosted Hindsight Docker container:** `docker compose --profile local-hindsight up -d`
@@ -20,7 +26,7 @@ docker compose up -d
   ```bash
   docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
   ```
-- **Follow logs / Stop everything:** `docker compose logs -f backend frontend` · `docker compose down`
+- **Check status / follow logs / stop everything:** `docker compose ps` · `docker compose logs -f backend frontend` · `docker compose down`
 
 - **Frontend Console:** http://localhost:3000
 - **Backend API & Docs:** http://localhost:8000/docs
@@ -31,7 +37,7 @@ docker compose up -d
 
 ### Option B — Fast Local Dev Without Docker (Frontend + Backend Only)
 
-*(If Docker is currently using ports `3000`/`8000`, run `docker compose down` first.)*
+> **Stop Docker first if Option A was running:** `docker compose down` (otherwise ports `3000`/`8000` remain bound by Docker and Next.js falls back to `:3001`).
 
 **Windows (PowerShell):**
 ```powershell

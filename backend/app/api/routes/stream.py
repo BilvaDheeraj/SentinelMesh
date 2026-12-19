@@ -139,6 +139,7 @@ async def _run_stream(
                     event.step or "unknown",
                     event.status or "running",
                     json.dumps(event.data, default=str) if event.data else None,
+                    commit=False,
                 )
                 if event.event == "result":
                     result_data = event.data if isinstance(event.data, dict) else {}
@@ -155,6 +156,8 @@ async def _run_stream(
                     session_id,
                     MessageCreate(role="assistant", content=assistant_content),
                 )
+            else:
+                await db.commit()
 
             yield {"event": "done", "data": json.dumps({"session_id": session_id})}
             logger.info(f"[Stream] Done session={session_id}")

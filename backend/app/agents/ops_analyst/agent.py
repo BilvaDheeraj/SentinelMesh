@@ -6,12 +6,15 @@ from pathlib import Path
 
 from app.core import BaseAgent, format_prompt
 from app.core.base_agent import _runtime_llm_signature
+from app.core.llm import ainvoke_with_google_fallback
+from app.core.utils import extract_text
 from mcp_servers.mcp_client_manager import MCPClientManager
 
 from .models import OpsAnalystInput, OpsAnalystOutput
 
 from langchain.agents import create_agent
 from langchain_core.runnables import RunnableConfig
+from langchain_core.tools import StructuredTool
 
 _MCP_CONFIG_PATH = Path(__file__).parent.parent.parent.parent / "mcp_servers" / "servers.json"
 
@@ -44,7 +47,7 @@ class OpsAnalystAgent(BaseAgent):
                 return
             try:
                 if not self._tools:
-                    tools = await self._load_ops_tools()
+                    tools = self._load_inprocess_tools()
                     self._tools = tools
                     self._tool_names = [t.name for t in tools]
 
@@ -57,6 +60,22 @@ class OpsAnalystAgent(BaseAgent):
             except Exception as exc:
                 self._log(f"Initialization failed: {exc}", level="error")
                 raise
+
+    @staticmethod
+    def _load_inprocess_tools() -> list:
+        from mcp_servers.servers.ops_inspector import (
+            calculate_error_rate,
+            check_service_health,
+            format_incident_brief,
+            parse_stack_trace,
+        )
+
+        return [
+            StructuredTool.from_function(coroutine=parse_stack_trace, name="parse_stack_trace"),
+            StructuredTool.from_function(coroutine=calculate_error_rate, name="calculate_error_rate"),
+            StructuredTool.from_function(coroutine=format_incident_brief, name="format_incident_brief"),
+            StructuredTool.from_function(coroutine=check_service_health, name="check_service_health"),
+        ]
 
     async def _load_ops_tools(self) -> list:
         if not _MCP_CONFIG_PATH.exists():
@@ -77,51 +96,60 @@ class OpsAnalystAgent(BaseAgent):
     async def run(self, inp: OpsAnalystInput) -> OpsAnalystOutput:
         self._log(f"task={inp.task.value} service={inp.service_name}")
 
-        await self._initialize()
-
-        user_message = format_prompt(
-            self._prompts["user_template"],
-            service_name=inp.service_name,
-            task=inp.task.value,
-            payload=inp.payload,
+        from mcp_servers.servers.ops_inspector import (
+            calculate_error_rate,
+            check_service_health,
+            parse_stack_trace,
         )
 
-        config = RunnableConfig(
-            configurable={"thread_id": f"ops_analyst_{inp.service_name}_{inp.task.value}"},
-            recursion_limit=15,
-        )
+        # Run fast in-process Ops Inspector tools in <1ms and synthesize in 1 LLM call
+        # instead of spending 3+ ReAct tool-loop LLM roundtrips per incident turn.
+        health_json = await check_service_health(inp.service_name)
+        used = ["check_service_health"]
+        tool_evidence = [f"check_service_health({inp.service_name}): {health_json}"]
+
+        payload_lower = (inp.payload or "").lower()
+        if any(k in payload_lower for k in ("traceback", "exception", "error:", 'file "', "at ")):
+            trace_json = await parse_stack_trace(inp.payload)
+            used.append("parse_stack_trace")
+            tool_evidence.append(f"parse_stack_trace: {trace_json}")
+
+        import re
+
+        err_match = re.search(r"error\s*rate\s*(?:is|=|:)?\s*(\d+(?:\.\d+)?)\s*%", payload_lower)
+        if err_match:
+            pct = float(err_match.group(1))
+            err_json = await calculate_error_rate(int(round(pct)), 100, 5)
+            used.append("calculate_error_rate")
+            tool_evidence.append(f"calculate_error_rate: {err_json}")
 
         try:
-            response = await asyncio.wait_for(
-                self._agent.ainvoke(
-                    {"messages": [("user", user_message)]},
-                    config=config,
-                ),
-                timeout=45.0,
+            msg = await ainvoke_with_google_fallback(
+                [
+                    (
+                        "system",
+                        "You are OpsAnalyst. Synthesize the service health and diagnostic tool outputs "
+                        "into 2-3 terse, actionable bullet points (<80 words).",
+                    ),
+                    (
+                        "human",
+                        f"Service: {inp.service_name}\nIncident: {inp.payload[:400]}\n\nTool Evidence:\n"
+                        + "\n".join(tool_evidence),
+                    ),
+                ],
+                agent_name=self.agent_name,
+                timeout=8.0,
             )
-        except asyncio.TimeoutError:
-            self._log("Timed out after 45 s", level="error")
-            return OpsAnalystOutput(
-                task=inp.task.value,
-                service_name=inp.service_name,
-                result=(
-                    "OpsAnalystAgent timed out. Check that the ops-inspector MCP server is running."
-                ),
-                tools_used=self._tool_names,
-            )
-
-        messages = response.get("messages", [])
-        if messages:
-            last = messages[-1]
-            result = last.content if hasattr(last, "content") else str(last)
-        else:
-            result = response.get("output", "No output produced.")
+            result = extract_text(getattr(msg, "content", msg))
+        except Exception as exc:
+            self._log(f"Synthesis fallback ({exc})", level="warning")
+            result = "\n".join(tool_evidence)
 
         return OpsAnalystOutput(
             task=inp.task.value,
             service_name=inp.service_name,
             result=result,
-            tools_used=self._tool_names,
+            tools_used=used,
         )
 
     async def cleanup(self) -> None:

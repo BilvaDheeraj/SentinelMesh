@@ -72,11 +72,13 @@ const PROVIDER_PRESETS: Record<
     ],
   },
   google: {
-    defaultModel: "gemini-3.5-flash",
+    defaultModel: "gemini-3.5-flash-lite",
     modelOptions: [
-      "gemini-3.5-flash",
       "gemini-3.5-flash-lite",
-      "gemini-3.8-flash",
+      "gemini-3.1-flash-lite-preview",
+      "gemini-flash-lite-latest",
+      "gemini-3-flash-preview",
+      "gemini-3.5-flash",
       "gemini-3.1-pro-preview",
     ],
   },
@@ -89,7 +91,7 @@ function defaultLLM(): LLMConfig {
     base_url: "",
     model_name: "gpt-4o",
     temperature: 0,
-    max_retries: 3,
+    max_retries: 1,
   };
 }
 
@@ -292,7 +294,7 @@ export default function SettingsPage() {
           <h1 className="font-display text-3xl font-bold mb-2">
             Neural & MCP Settings
           </h1>
-          <p className="text-xs font-mono text-chrome-dim">
+          <p className="text-sm font-sans text-chrome-dim leading-relaxed">
             Switch LLM providers, models, GitHub MCP, and Terraform workspaces
             at runtime without restarting the backend.
           </p>
@@ -338,7 +340,7 @@ export default function SettingsPage() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-mono text-chrome-dim mb-1.5">
+              <label className="block text-xs font-sans font-medium text-chrome-dim mb-1.5">
                 Model Preset
               </label>
               <select
@@ -357,7 +359,7 @@ export default function SettingsPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-mono text-chrome-dim mb-1.5">
+              <label className="block text-xs font-sans font-medium text-chrome-dim mb-1.5">
                 Custom Model Override (optional)
               </label>
               <input
@@ -369,7 +371,7 @@ export default function SettingsPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-mono text-chrome-dim mb-1.5">
+              <label className="block text-xs font-sans font-medium text-chrome-dim mb-1.5">
                 API Key
               </label>
               <SecretInput
@@ -380,7 +382,7 @@ export default function SettingsPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-mono text-chrome-dim mb-1.5">
+              <label className="block text-xs font-sans font-medium text-chrome-dim mb-1.5">
                 OpenAI-Compatible Base URL (optional)
               </label>
               <input
@@ -394,7 +396,7 @@ export default function SettingsPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-mono text-chrome-dim mb-1.5">
+              <label className="block text-xs font-sans font-medium text-chrome-dim mb-1.5">
                 Temperature ({llm.temperature})
               </label>
               <input
@@ -414,7 +416,7 @@ export default function SettingsPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-mono text-chrome-dim mb-1.5">
+              <label className="block text-xs font-sans font-medium text-chrome-dim mb-1.5">
                 Max Retries
               </label>
               <input
@@ -435,7 +437,7 @@ export default function SettingsPage() {
 
           <button
             onClick={handleSaveLLM}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-holo to-plasma text-void font-display font-bold text-xs hover:scale-[1.02] transition-transform"
+            className="holo-shimmer futuristic-glow-hover inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-holo to-plasma text-void font-display font-bold text-xs hover:scale-[1.02] transition-transform"
           >
             <Save size={14} />
             Apply LLM Settings
@@ -461,7 +463,7 @@ export default function SettingsPage() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-mono text-chrome-dim mb-1.5">
+              <label className="block text-xs font-sans font-medium text-chrome-dim mb-1.5">
                 GitHub Personal Access Token
               </label>
               <SecretInput
@@ -473,7 +475,7 @@ export default function SettingsPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-mono text-chrome-dim mb-1.5">
+              <label className="block text-xs font-sans font-medium text-chrome-dim mb-1.5">
                 Default Repository (owner/repo)
               </label>
               <input
@@ -515,7 +517,7 @@ export default function SettingsPage() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-mono text-chrome-dim mb-1.5">
+              <label className="block text-xs font-sans font-medium text-chrome-dim mb-1.5">
                 Terraform Cloud Token
               </label>
               <SecretInput
@@ -527,7 +529,7 @@ export default function SettingsPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-mono text-chrome-dim mb-1.5">
+              <label className="block text-xs font-sans font-medium text-chrome-dim mb-1.5">
                 Workspace
               </label>
               <input
@@ -567,7 +569,7 @@ export default function SettingsPage() {
                 <h2 className="font-display font-bold text-lg">
                   Hindsight Agent Memory
                 </h2>
-                <p className="text-[11px] font-mono text-chrome-dim">
+                <p className="text-xs font-sans text-chrome-dim">
                   Retain, Recall & Reflect across incidents via Hindsight Cloud
                   or local Docker
                 </p>
@@ -585,7 +587,7 @@ export default function SettingsPage() {
                   base_url: "https://api.hindsight.ai",
                 }))
               }
-              className={`px-3 py-1.5 rounded-xl border text-xs font-mono transition-colors ${
+              className={`px-3 py-1.5 rounded-xl border text-xs font-sans font-medium transition-colors ${
                 hindsight.base_url.includes("api.hindsight.ai") ||
                 hindsight.base_url.includes("vectorize.io")
                   ? "border-holo bg-holo/15 text-holo"
@@ -602,7 +604,7 @@ export default function SettingsPage() {
                   base_url: "http://localhost:8888",
                 }))
               }
-              className={`px-3 py-1.5 rounded-xl border text-xs font-mono transition-colors ${
+              className={`px-3 py-1.5 rounded-xl border text-xs font-sans font-medium transition-colors ${
                 hindsight.base_url.includes("localhost")
                   ? "border-plasma bg-plasma/15 text-plasma"
                   : "border-border-1 bg-surface-2 text-chrome-dim"
@@ -610,7 +612,7 @@ export default function SettingsPage() {
             >
               Local Docker (:8888)
             </button>
-            <label className="ml-auto inline-flex items-center gap-2 text-xs font-mono text-chrome-dim cursor-pointer">
+            <label className="ml-auto inline-flex items-center gap-2 text-xs font-sans text-chrome-dim cursor-pointer">
               <input
                 type="checkbox"
                 checked={hindsight.enabled}
@@ -625,7 +627,7 @@ export default function SettingsPage() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-mono text-chrome-dim mb-1.5">
+              <label className="block text-xs font-sans font-medium text-chrome-dim mb-1.5">
                 Hindsight Base URL
               </label>
               <input
@@ -639,7 +641,7 @@ export default function SettingsPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-mono text-chrome-dim mb-1.5">
+              <label className="block text-xs font-sans font-medium text-chrome-dim mb-1.5">
                 Hindsight API Key (hsk_...)
               </label>
               <SecretInput
@@ -650,7 +652,7 @@ export default function SettingsPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-mono text-chrome-dim mb-1.5">
+              <label className="block text-xs font-sans font-medium text-chrome-dim mb-1.5">
                 Memory Bank ID
               </label>
               <input
@@ -664,7 +666,7 @@ export default function SettingsPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-mono text-chrome-dim mb-1.5">
+              <label className="block text-xs font-sans font-medium text-chrome-dim mb-1.5">
                 TEMPR Recall Budget
               </label>
               <select
@@ -692,7 +694,7 @@ export default function SettingsPage() {
 
           <button
             onClick={handleSaveHindsight}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-holo to-plasma text-void font-display font-bold text-xs hover:scale-[1.02] transition-transform"
+            className="holo-shimmer futuristic-glow-hover inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-holo to-plasma text-void font-display font-bold text-xs hover:scale-[1.02] transition-transform"
           >
             <Save size={14} />
             Apply & Test Hindsight

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncGenerator
 
 from app.schemas.stream import StreamEvent
@@ -321,6 +322,13 @@ class IncidentOrchestrator:
             )
             return
 
+        # Fan out independent evidence-gathering, Neo4j graph, memory, and CrewAI tasks concurrently
+        # while streaming live events to the client via queue as soon as each finishes.
+        event_queue: asyncio.Queue[StreamEvent | None] = asyncio.Queue()
+        parallel_tasks: list[asyncio.Task[None]] = []
+        web_search_text: str | None = None
+        crew_text: str | None = None
+
         yield StreamEvent(
             event="step",
             agent="entity_extractor",
@@ -332,48 +340,134 @@ class IncidentOrchestrator:
                 "input": f"Service: {state.service} | Type: {state.incident_type} | Query: {query[:200]}",
             },
         )
-        try:
-            out = await self._extractor.run(
-                EntityExtractorInput(
-                    query=effective_query,
-                    service=state.service or "unknown",
-                    incident_type=state.incident_type or "unknown",
+
+        async def _run_entity_and_graph() -> None:
+            try:
+                out = await self._extractor.run(
+                    EntityExtractorInput(
+                        query=effective_query,
+                        service=state.service or "unknown",
+                        incident_type=state.incident_type or "unknown",
+                    )
+                )
+                state.entities = out.entities.model_dump()
+                deployments = state.entities.get("deployments") or []
+                if deployments and not state.deployment_version:
+                    state.deployment_version = str(deployments[0])
+                state.completed_steps.append("entity_extraction")
+                await event_queue.put(
+                    StreamEvent(
+                        event="step",
+                        agent="entity_extractor",
+                        step="entity_extraction",
+                        status="complete",
+                        data={
+                            **state.entities,
+                            "description": "Entities extracted and structured for graph traversal and web search.",
+                            "output": out.context_summary[:300],
+                            "search_queries": out.search_queries,
+                            "completed_steps": list(state.completed_steps),
+                        },
+                    )
+                )
+            except Exception as exc:
+                logger.error(f"[Orchestrator] EntityExtractor: {exc}")
+                state.errors.append(str(exc))
+                await event_queue.put(
+                    StreamEvent(
+                        event="step",
+                        agent="entity_extractor",
+                        step="entity_extraction",
+                        status="error",
+                        data={
+                            "error": str(exc),
+                            "input": f"Service: {state.service} | Type: {state.incident_type} | Query: {query[:200]}",
+                            "description": "Entity extraction failed — downstream graph and web queries may be impaired.",
+                        },
+                    )
+                )
+
+            await event_queue.put(
+                StreamEvent(
+                    event="step",
+                    agent="graph_analyzer",
+                    step="neo4j_operation_plan",
+                    status="running",
+                    data={
+                        "message": "Preparing graph traversal queries",
+                        "description": "Plans the set of Cypher queries to execute against the Neo4j service dependency graph to map blast radius, ownership, and related incidents.",
+                        "input": f"Service: {state.service} | Entities: {state.entities.get('services', [])}",
+                        "steps": [
+                            "MATCH upstream dependencies",
+                            "MATCH downstream blast radius",
+                            "MATCH recent deployments",
+                            "MATCH open incidents",
+                            "MATCH runbook references",
+                            "MATCH ownership records",
+                            "MATCH config changes",
+                        ],
+                        "output": f"Querying Neo4j for service '{state.service}' dependency graph",
+                    },
                 )
             )
-            state.entities = out.entities.model_dump()
-            deployments = state.entities.get("deployments") or []
-            if deployments and not state.deployment_version:
-                state.deployment_version = str(deployments[0])
-            state.completed_steps.append("entity_extraction")
-            yield StreamEvent(
-                event="step",
-                agent="entity_extractor",
-                step="entity_extraction",
-                status="complete",
-                data={
-                    **state.entities,
-                    "description": "Entities extracted and structured for graph traversal and web search.",
-                    "output": out.context_summary[:300],
-                    "search_queries": out.search_queries,
-                    "completed_steps": list(state.completed_steps),
-                },
+            await event_queue.put(
+                StreamEvent(
+                    event="step",
+                    agent="graph_analyzer",
+                    step="graph_traversal",
+                    status="running",
+                    data={
+                        "message": "Running Neo4j graph traversal",
+                        "description": "Executes Cypher queries against Neo4j to find upstream/downstream services, blast radius, recent deployments, runbooks, and ownership for the affected service.",
+                        "input": f"Service: {state.service} | Incident type: {state.incident_type}",
+                    },
+                )
             )
-        except Exception as exc:
-            logger.error(f"[Orchestrator] EntityExtractor: {exc}")
-            state.errors.append(str(exc))
-            yield StreamEvent(
-                event="step",
-                agent="entity_extractor",
-                step="entity_extraction",
-                status="error",
-                data={
-                    "error": str(exc),
-                    "input": f"Service: {state.service} | Type: {state.incident_type} | Query: {query[:200]}",
-                    "description": "Entity extraction failed — downstream graph and web queries may be impaired.",
-                },
-            )
+            try:
+                g_out = await self._graph.run(
+                    GraphAnalyzerQueryInput(
+                        service=state.service or "unknown",
+                        entities=state.entities.get("services", []),
+                        incident_type=state.incident_type or "unknown",
+                    )
+                )
+                state.graph_context = g_out.model_dump()
+                state.completed_steps.append("graph_traversal")
+                await event_queue.put(
+                    StreamEvent(
+                        event="graph",
+                        agent="graph_analyzer",
+                        step="graph_traversal",
+                        status="complete",
+                        data={
+                            **state.graph_context,
+                            "description": "Graph traversal complete — service topology, blast radius, and ownership mapped.",
+                            "input": f"Service: {state.service} | Entities: {state.entities.get('services', [])}",
+                            "output": f"Blast radius: {state.graph_context.get('blast_radius_count', 0)} nodes | Upstream: {len(state.graph_context.get('upstream_services', []))} | Downstream: {len(state.graph_context.get('downstream_services', []))}",
+                            "completed_steps": list(state.completed_steps),
+                        },
+                    )
+                )
+            except Exception as exc:
+                logger.error(f"[Orchestrator] GraphAnalyzer: {exc}")
+                state.errors.append(str(exc))
+                await event_queue.put(
+                    StreamEvent(
+                        event="step",
+                        agent="graph_analyzer",
+                        step="graph_traversal",
+                        status="error",
+                        data={
+                            "error": str(exc),
+                            "input": f"Service: {state.service} | Entities: {state.entities.get('services', [])}",
+                            "description": "Neo4j graph traversal failed — blast radius and topology data unavailable.",
+                        },
+                    )
+                )
 
-        # ── Hindsight AI Memory: Recall & Reflect prior SRE intelligence ──
+        parallel_tasks.append(asyncio.create_task(_run_entity_and_graph()))
+
+        # ── Hindsight AI Memory: Recall & Reflect concurrently ──
         if self._hindsight.enabled:
             yield StreamEvent(
                 event="memory",
@@ -387,43 +481,57 @@ class IncidentOrchestrator:
                     "input": f"{state.service} {state.incident_type}",
                 },
             )
-            try:
-                await self._hindsight.ensure_bank()
-                mem_query = f"{state.service} {state.incident_type} root cause remediation {query[:180]}"
-                recall_res = await self._hindsight.recall(mem_query)
-                reflect_res = await self._hindsight.reflect(
-                    f"What past incidents, root causes, and proven remediations apply to {state.service} ({state.incident_type})?"
-                )
-                state.hindsight_recalled = [m.model_dump() for m in recall_res.results]
-                state.hindsight_reflection = reflect_res.reflection
-                state.completed_steps.append("hindsight_recall")
-                yield StreamEvent(
-                    event="memory",
-                    agent="hindsight_memory",
-                    step="hindsight_recall",
-                    status="complete",
-                    data={
-                        "bank_id": self._hindsight.bank_id,
-                        "recalled_count": len(state.hindsight_recalled),
-                        "recalled": state.hindsight_recalled,
-                        "reflection": state.hindsight_reflection,
-                        "description": "Hindsight recall & reflect completed.",
-                        "output": (
-                            f"Recalled {len(state.hindsight_recalled)} memories"
-                            + (" + reflection" if state.hindsight_reflection else "")
-                        ),
-                        "completed_steps": list(state.completed_steps),
-                    },
-                )
-            except Exception as exc:
-                logger.warning(f"[Orchestrator] Hindsight recall: {exc}")
-                yield StreamEvent(
-                    event="memory",
-                    agent="hindsight_memory",
-                    step="hindsight_recall",
-                    status="error",
-                    data={"error": str(exc), "bank_id": self._hindsight.bank_id},
-                )
+
+            async def _run_hindsight() -> None:
+                try:
+                    await self._hindsight.ensure_bank()
+                    mem_query = (
+                        f"{state.service} {state.incident_type} root cause remediation {query[:180]}"
+                    )
+                    reflect_query = (
+                        f"What past incidents, root causes, and proven remediations apply to "
+                        f"{state.service} ({state.incident_type})?"
+                    )
+                    recall_res, reflect_res = await asyncio.gather(
+                        self._hindsight.recall(mem_query),
+                        self._hindsight.reflect(reflect_query),
+                    )
+                    state.hindsight_recalled = [m.model_dump() for m in recall_res.results]
+                    state.hindsight_reflection = reflect_res.reflection
+                    state.completed_steps.append("hindsight_recall")
+                    await event_queue.put(
+                        StreamEvent(
+                            event="memory",
+                            agent="hindsight_memory",
+                            step="hindsight_recall",
+                            status="complete",
+                            data={
+                                "bank_id": self._hindsight.bank_id,
+                                "recalled_count": len(state.hindsight_recalled),
+                                "recalled": state.hindsight_recalled,
+                                "reflection": state.hindsight_reflection,
+                                "description": "Hindsight recall & reflect completed.",
+                                "output": (
+                                    f"Recalled {len(state.hindsight_recalled)} memories"
+                                    + (" + reflection" if state.hindsight_reflection else "")
+                                ),
+                                "completed_steps": list(state.completed_steps),
+                            },
+                        )
+                    )
+                except Exception as exc:
+                    logger.warning(f"[Orchestrator] Hindsight recall: {exc}")
+                    await event_queue.put(
+                        StreamEvent(
+                            event="memory",
+                            agent="hindsight_memory",
+                            step="hindsight_recall",
+                            status="error",
+                            data={"error": str(exc), "bank_id": self._hindsight.bank_id},
+                        )
+                    )
+
+            parallel_tasks.append(asyncio.create_task(_run_hindsight()))
 
         if "repo_scout" in enabled_agents:
             yield StreamEvent(
@@ -444,7 +552,8 @@ class IncidentOrchestrator:
                     ],
                 },
             )
-            try:
+
+            async def _run_repo_scout() -> None:
                 service_slug = (state.service or "unknown").replace(" ", "-").lower()
                 parts = service_slug.split("/", 1)
                 if len(parts) == 2:
@@ -453,50 +562,56 @@ class IncidentOrchestrator:
                     owner, repo = settings.GITHUB_REPO.split("/", 1)
                 else:
                     owner, repo = "unknown", service_slug
-
-                scout_out = await self._repo_scout.run(
-                    RepoScoutInput(
-                        owner=owner,
-                        repo=repo,
-                        task="summarize",
-                        extra_context=(
-                            f"Incident type: {state.incident_type or 'unknown'}. "
-                            f"Document context chars: {state.document_context_chars}. "
-                            "Focus on recent commits, open PRs, and failing checks."
-                        ),
+                try:
+                    scout_out = await self._repo_scout.run(
+                        RepoScoutInput(
+                            owner=owner,
+                            repo=repo,
+                            task="summarize",
+                            extra_context=(
+                                f"Incident type: {state.incident_type or 'unknown'}. "
+                                f"Document context chars: {state.document_context_chars}. "
+                                "Focus on recent commits, open PRs, and failing checks."
+                            ),
+                        )
                     )
-                )
-                state.repo_scout_summary = scout_out.summary
-                state.repo_scout_tools_used = scout_out.tools_used
-                state.completed_steps.append("repo_scouting")
-                yield StreamEvent(
-                    event="step",
-                    agent="repo_scout",
-                    step="repo_scouting",
-                    status="complete",
-                    data={
-                        "description": "Repository scan complete — recent code changes and CI status collected.",
-                        "input": f"{owner}/{repo}",
-                        "output": scout_out.summary[:400],
-                        "summary": scout_out.summary[:500],
-                        "tools_used": scout_out.tools_used,
-                        "completed_steps": list(state.completed_steps),
-                    },
-                )
-            except Exception as exc:
-                logger.warning(f"[Orchestrator] RepoScout: {exc} - continuing without GitHub data")
-                state.errors.append(f"repo_scout: {exc}")
-                yield StreamEvent(
-                    event="step",
-                    agent="repo_scout",
-                    step="repo_scouting",
-                    status="error",
-                    data={
-                        "error": str(exc),
-                        "input": f"{owner}/{repo}",
-                        "description": "Repo scouting failed — GitHub data unavailable for this turn.",
-                    },
-                )
+                    state.repo_scout_summary = scout_out.summary
+                    state.repo_scout_tools_used = scout_out.tools_used
+                    state.completed_steps.append("repo_scouting")
+                    await event_queue.put(
+                        StreamEvent(
+                            event="step",
+                            agent="repo_scout",
+                            step="repo_scouting",
+                            status="complete",
+                            data={
+                                "description": "Repository scan complete — recent code changes and CI status collected.",
+                                "input": f"{owner}/{repo}",
+                                "output": scout_out.summary[:400],
+                                "summary": scout_out.summary[:500],
+                                "tools_used": scout_out.tools_used,
+                                "completed_steps": list(state.completed_steps),
+                            },
+                        )
+                    )
+                except Exception as exc:
+                    logger.warning(f"[Orchestrator] RepoScout: {exc} - continuing without GitHub data")
+                    state.errors.append(f"repo_scout: {exc}")
+                    await event_queue.put(
+                        StreamEvent(
+                            event="step",
+                            agent="repo_scout",
+                            step="repo_scouting",
+                            status="error",
+                            data={
+                                "error": str(exc),
+                                "input": f"{owner}/{repo}",
+                                "description": "Repo scouting failed — GitHub data unavailable for this turn.",
+                            },
+                        )
+                    )
+
+            parallel_tasks.append(asyncio.create_task(_run_repo_scout()))
         else:
             yield StreamEvent(
                 event="step",
@@ -525,47 +640,55 @@ class IncidentOrchestrator:
                     ],
                 },
             )
-            try:
-                terraform_out = await self._terraform_scout.run(
-                    TerraformScoutInput(
-                        task="summarize",
-                        workspace=state.service or "default",
-                        extra_context=effective_query,
+
+            async def _run_terraform_scout() -> None:
+                try:
+                    terraform_out = await self._terraform_scout.run(
+                        TerraformScoutInput(
+                            task="summarize",
+                            workspace=state.service or "default",
+                            extra_context=effective_query,
+                        )
                     )
-                )
-                state.terraform_scout_summary = terraform_out.summary
-                state.terraform_scout_tools_used = terraform_out.tools_used
-                state.completed_steps.append("terraform_scouting")
-                yield StreamEvent(
-                    event="step",
-                    agent="terraform_scout",
-                    step="terraform_scouting",
-                    status="complete",
-                    data={
-                        "description": "IaC inspection complete — infrastructure drift and recent applies recorded.",
-                        "input": f"Workspace: {state.service or 'default'}",
-                        "output": terraform_out.summary[:400],
-                        "summary": terraform_out.summary[:500],
-                        "tools_used": terraform_out.tools_used,
-                        "completed_steps": list(state.completed_steps),
-                    },
-                )
-            except Exception as exc:
-                logger.warning(
-                    f"[Orchestrator] TerraformScout: {exc} - continuing without IaC data"
-                )
-                state.errors.append(f"terraform_scout: {exc}")
-                yield StreamEvent(
-                    event="step",
-                    agent="terraform_scout",
-                    step="terraform_scouting",
-                    status="error",
-                    data={
-                        "error": str(exc),
-                        "input": f"Workspace: {state.service or 'default'}",
-                        "description": "Terraform scouting failed — IaC drift data unavailable for this turn.",
-                    },
-                )
+                    state.terraform_scout_summary = terraform_out.summary
+                    state.terraform_scout_tools_used = terraform_out.tools_used
+                    state.completed_steps.append("terraform_scouting")
+                    await event_queue.put(
+                        StreamEvent(
+                            event="step",
+                            agent="terraform_scout",
+                            step="terraform_scouting",
+                            status="complete",
+                            data={
+                                "description": "IaC inspection complete — infrastructure drift and recent applies recorded.",
+                                "input": f"Workspace: {state.service or 'default'}",
+                                "output": terraform_out.summary[:400],
+                                "summary": terraform_out.summary[:500],
+                                "tools_used": terraform_out.tools_used,
+                                "completed_steps": list(state.completed_steps),
+                            },
+                        )
+                    )
+                except Exception as exc:
+                    logger.warning(
+                        f"[Orchestrator] TerraformScout: {exc} - continuing without IaC data"
+                    )
+                    state.errors.append(f"terraform_scout: {exc}")
+                    await event_queue.put(
+                        StreamEvent(
+                            event="step",
+                            agent="terraform_scout",
+                            step="terraform_scouting",
+                            status="error",
+                            data={
+                                "error": str(exc),
+                                "input": f"Workspace: {state.service or 'default'}",
+                                "description": "Terraform scouting failed — IaC drift data unavailable for this turn.",
+                            },
+                        )
+                    )
+
+            parallel_tasks.append(asyncio.create_task(_run_terraform_scout()))
         else:
             yield StreamEvent(
                 event="step",
@@ -573,101 +696,6 @@ class IncidentOrchestrator:
                 step="terraform_scouting",
                 status="skipped",
                 data={"message": "Terraform Scanner disabled by user"},
-            )
-
-        yield StreamEvent(
-            event="step",
-            agent="graph_analyzer",
-            step="neo4j_operation_plan",
-            status="running",
-            data={
-                "message": "Preparing graph traversal queries",
-                "description": "Plans the set of Cypher queries to execute against the Neo4j service dependency graph to map blast radius, ownership, and related incidents.",
-                "input": f"Service: {state.service} | Entities: {state.entities.get('services', [])}",
-                "steps": [
-                    "MATCH upstream dependencies",
-                    "MATCH downstream blast radius",
-                    "MATCH recent deployments",
-                    "MATCH open incidents",
-                    "MATCH runbook references",
-                    "MATCH ownership records",
-                    "MATCH config changes",
-                ],
-                "output": f"Querying Neo4j for service '{state.service}' dependency graph",
-            },
-        )
-
-        yield StreamEvent(
-            event="step",
-            agent="graph_analyzer",
-            step="graph_traversal",
-            status="running",
-            data={
-                "message": "Running Neo4j graph traversal",
-                "description": "Executes Cypher queries against Neo4j to find upstream/downstream services, blast radius, recent deployments, runbooks, and ownership for the affected service.",
-                "input": f"Service: {state.service} | Incident type: {state.incident_type}",
-            },
-        )
-        try:
-            out = await self._graph.run(
-                GraphAnalyzerQueryInput(
-                    service=state.service or "unknown",
-                    entities=state.entities.get("services", []),
-                    incident_type=state.incident_type or "unknown",
-                )
-            )
-            state.graph_context = out.model_dump()
-            state.completed_steps.append("graph_traversal")
-            yield StreamEvent(
-                event="graph",
-                agent="graph_analyzer",
-                step="graph_traversal",
-                status="complete",
-                data={
-                    **state.graph_context,
-                    "description": "Graph traversal complete — service topology, blast radius, and ownership mapped.",
-                    "input": f"Service: {state.service} | Entities: {state.entities.get('services', [])}",
-                    "output": f"Blast radius: {state.graph_context.get('blast_radius_count', 0)} nodes | Upstream: {len(state.graph_context.get('upstream_services', []))} | Downstream: {len(state.graph_context.get('downstream_services', []))}",
-                    "completed_steps": list(state.completed_steps),
-                },
-            )
-        except Exception as exc:
-            logger.error(f"[Orchestrator] GraphAnalyzer: {exc}")
-            state.errors.append(str(exc))
-            yield StreamEvent(
-                event="step",
-                agent="graph_analyzer",
-                step="graph_traversal",
-                status="error",
-                data={
-                    "error": str(exc),
-                    "input": f"Service: {state.service} | Entities: {state.entities.get('services', [])}",
-                    "description": "Neo4j graph traversal failed — blast radius and topology data unavailable.",
-                },
-            )
-
-        web_context = "No supplementary web intelligence available."
-        if state.document_context:
-            web_context = (
-                f"{web_context}\n\n=== Uploaded Document Evidence ===\n{state.document_context}"
-            )
-
-        if state.repo_scout_summary:
-            web_context = (
-                f"{web_context}\n\n=== Repo Scout Evidence ===\n{state.repo_scout_summary}"
-            )
-
-        if state.terraform_scout_summary:
-            web_context = f"{web_context}\n\n=== Terraform Scout Evidence ===\n{state.terraform_scout_summary}"
-
-        if state.hindsight_recalled or state.hindsight_reflection:
-            recalled_lines = "\n".join(
-                f"- [{m.get('type', 'memory')}] {m.get('text', '')}"
-                for m in state.hindsight_recalled[:6]
-            )
-            web_context = (
-                f"{web_context}\n\n=== Hindsight Historical Memory ===\n"
-                f"{recalled_lines}\n\nReflection:\n{state.hindsight_reflection}"
             )
 
         if "web_searcher" in enabled_agents:
@@ -688,47 +716,57 @@ class IncidentOrchestrator:
                     ],
                 },
             )
-            try:
-                web_out = await self._web_searcher.run(
-                    WebSearchInput(query=_ws_query),
-                    service=state.service or "unknown",
-                    incident_type=state.incident_type or "unknown",
-                    deployment_version=state.deployment_version,
-                )
-                web_context = f"{web_out.combined_context}\n\n{web_context}"
-                state.web_citations = [
-                    {"title": r.title, "url": r.url, "snippet": r.snippet} for r in web_out.results
-                ]
-                state.completed_steps.append("web_search")
-                yield StreamEvent(
-                    event="step",
-                    agent="web_searcher",
-                    step="web_search",
-                    status="complete",
-                    data={
-                        "description": "Web search complete — external signals and known issues collected.",
-                        "input": _ws_query,
-                        "queries_used": web_out.queries_used,
-                        "results_count": len(web_out.results),
-                        "output": f"Found {len(web_out.results)} results. Top: {web_out.results[0].title if web_out.results else 'none'}",
-                        "citations": state.web_citations[:5],
-                        "completed_steps": list(state.completed_steps),
-                    },
-                )
-            except Exception as exc:
-                logger.warning(f"[Orchestrator] WebSearcher: {exc}")
-                state.errors.append(str(exc))
-                yield StreamEvent(
-                    event="step",
-                    agent="web_searcher",
-                    step="web_search",
-                    status="error",
-                    data={
-                        "error": str(exc),
-                        "input": _ws_query,
-                        "description": "Web search failed — external signals unavailable for this turn.",
-                    },
-                )
+
+            async def _run_web_searcher() -> None:
+                nonlocal web_search_text
+                try:
+                    web_out = await self._web_searcher.run(
+                        WebSearchInput(query=_ws_query),
+                        service=state.service or "unknown",
+                        incident_type=state.incident_type or "unknown",
+                        deployment_version=state.deployment_version,
+                    )
+                    web_search_text = web_out.combined_context
+                    state.web_citations = [
+                        {"title": r.title, "url": r.url, "snippet": r.snippet}
+                        for r in web_out.results
+                    ]
+                    state.completed_steps.append("web_search")
+                    await event_queue.put(
+                        StreamEvent(
+                            event="step",
+                            agent="web_searcher",
+                            step="web_search",
+                            status="complete",
+                            data={
+                                "description": "Web search complete — external signals and known issues collected.",
+                                "input": _ws_query,
+                                "queries_used": web_out.queries_used,
+                                "results_count": len(web_out.results),
+                                "output": f"Found {len(web_out.results)} results. Top: {web_out.results[0].title if web_out.results else 'none'}",
+                                "citations": state.web_citations[:5],
+                                "completed_steps": list(state.completed_steps),
+                            },
+                        )
+                    )
+                except Exception as exc:
+                    logger.warning(f"[Orchestrator] WebSearcher: {exc}")
+                    state.errors.append(str(exc))
+                    await event_queue.put(
+                        StreamEvent(
+                            event="step",
+                            agent="web_searcher",
+                            step="web_search",
+                            status="error",
+                            data={
+                                "error": str(exc),
+                                "input": _ws_query,
+                                "description": "Web search failed — external signals unavailable for this turn.",
+                            },
+                        )
+                    )
+
+            parallel_tasks.append(asyncio.create_task(_run_web_searcher()))
         else:
             yield StreamEvent(
                 event="step",
@@ -757,49 +795,57 @@ class IncidentOrchestrator:
                     ],
                 },
             )
-            try:
-                analyst_out = await self._ops_analyst.run(
-                    OpsAnalystInput(
-                        task=AnalysisTask.GENERAL,
-                        payload=effective_query,
-                        service_name=state.service or "unknown",
+
+            async def _run_ops_analyst() -> None:
+                try:
+                    analyst_out = await self._ops_analyst.run(
+                        OpsAnalystInput(
+                            task=AnalysisTask.GENERAL,
+                            payload=effective_query,
+                            service_name=state.service or "unknown",
+                        )
                     )
-                )
-                state.ops_analyst_result = analyst_out.result
-                state.ops_analyst_tools_used = analyst_out.tools_used
-                if analyst_out.result:
-                    web_context = f"{web_context}\n\n=== Ops Diagnostics ===\n{analyst_out.result}"
-                state.completed_steps.append("ops_diagnostics")
-                yield StreamEvent(
-                    event="step",
-                    agent="ops_analyst",
-                    step="ops_diagnostics",
-                    status="complete",
-                    data={
-                        "description": "Telemetry diagnostics complete — error rates, latency, and saturation signals recorded.",
-                        "input": f"Service: {state.service}",
-                        "output": analyst_out.result[:400]
-                        if analyst_out.result
-                        else "No telemetry anomalies detected",
-                        "result": analyst_out.result[:500],
-                        "tools_used": analyst_out.tools_used,
-                        "completed_steps": list(state.completed_steps),
-                    },
-                )
-            except Exception as exc:
-                logger.warning(f"[Orchestrator] OpsAnalyst: {exc} - continuing without diagnostics")
-                state.errors.append(f"ops_analyst: {exc}")
-                yield StreamEvent(
-                    event="step",
-                    agent="ops_analyst",
-                    step="ops_diagnostics",
-                    status="error",
-                    data={
-                        "error": str(exc),
-                        "input": f"Service: {state.service}",
-                        "description": "Ops diagnostics failed — telemetry data unavailable for this turn.",
-                    },
-                )
+                    state.ops_analyst_result = analyst_out.result
+                    state.ops_analyst_tools_used = analyst_out.tools_used
+                    state.completed_steps.append("ops_diagnostics")
+                    await event_queue.put(
+                        StreamEvent(
+                            event="step",
+                            agent="ops_analyst",
+                            step="ops_diagnostics",
+                            status="complete",
+                            data={
+                                "description": "Telemetry diagnostics complete — error rates, latency, and saturation signals recorded.",
+                                "input": f"Service: {state.service}",
+                                "output": analyst_out.result[:400]
+                                if analyst_out.result
+                                else "No telemetry anomalies detected",
+                                "result": analyst_out.result[:500],
+                                "tools_used": analyst_out.tools_used,
+                                "completed_steps": list(state.completed_steps),
+                            },
+                        )
+                    )
+                except Exception as exc:
+                    logger.warning(
+                        f"[Orchestrator] OpsAnalyst: {exc} - continuing without diagnostics"
+                    )
+                    state.errors.append(f"ops_analyst: {exc}")
+                    await event_queue.put(
+                        StreamEvent(
+                            event="step",
+                            agent="ops_analyst",
+                            step="ops_diagnostics",
+                            status="error",
+                            data={
+                                "error": str(exc),
+                                "input": f"Service: {state.service}",
+                                "description": "Ops diagnostics failed — telemetry data unavailable for this turn.",
+                            },
+                        )
+                    )
+
+            parallel_tasks.append(asyncio.create_task(_run_ops_analyst()))
         else:
             yield StreamEvent(
                 event="step",
@@ -826,43 +872,54 @@ class IncidentOrchestrator:
                     ],
                 },
             )
-            try:
-                crew_report = await self._crew.run(
-                    service=state.service or "unknown",
-                    incident_type=state.incident_type or "unknown",
-                    query=effective_query,
-                    deployment_version=state.deployment_version,
-                    graph_summary=state.graph_context.get("graph_summary", ""),
-                )
-                web_context = f"{web_context}\n\n=== CrewAI Intelligence Report ===\n{crew_report}"
-                state.completed_steps.append("crew_enrichment")
-                yield StreamEvent(
-                    event="step",
-                    agent="crew",
-                    step="crew_enrichment",
-                    status="complete",
-                    data={
-                        "description": "CrewAI intelligence report synthesized and added to analysis context.",
-                        "input": f"Service: {state.service} | Type: {state.incident_type}",
-                        "output": crew_report[:400] if crew_report else "No crew report generated",
-                        "report_length": len(crew_report),
-                        "completed_steps": list(state.completed_steps),
-                    },
-                )
-            except Exception as exc:
-                logger.warning(f"[Orchestrator] Crew: {exc}")
-                state.errors.append(str(exc))
-                yield StreamEvent(
-                    event="step",
-                    agent="crew",
-                    step="crew_enrichment",
-                    status="error",
-                    data={
-                        "error": str(exc),
-                        "input": f"Service: {state.service} | Type: {state.incident_type}",
-                        "description": "CrewAI enrichment failed — intelligence synthesis unavailable for this turn.",
-                    },
-                )
+
+            async def _run_crew() -> None:
+                nonlocal crew_text
+                try:
+                    crew_report = await self._crew.run(
+                        service=state.service or "unknown",
+                        incident_type=state.incident_type or "unknown",
+                        query=effective_query,
+                        deployment_version=state.deployment_version,
+                        graph_summary=state.graph_context.get("graph_summary", ""),
+                    )
+                    crew_text = crew_report
+                    state.completed_steps.append("crew_enrichment")
+                    await event_queue.put(
+                        StreamEvent(
+                            event="step",
+                            agent="crew",
+                            step="crew_enrichment",
+                            status="complete",
+                            data={
+                                "description": "CrewAI intelligence report synthesized and added to analysis context.",
+                                "input": f"Service: {state.service} | Type: {state.incident_type}",
+                                "output": crew_report[:400]
+                                if crew_report
+                                else "No crew report generated",
+                                "report_length": len(crew_report),
+                                "completed_steps": list(state.completed_steps),
+                            },
+                        )
+                    )
+                except Exception as exc:
+                    logger.warning(f"[Orchestrator] Crew: {exc}")
+                    state.errors.append(str(exc))
+                    await event_queue.put(
+                        StreamEvent(
+                            event="step",
+                            agent="crew",
+                            step="crew_enrichment",
+                            status="error",
+                            data={
+                                "error": str(exc),
+                                "input": f"Service: {state.service} | Type: {state.incident_type}",
+                                "description": "CrewAI enrichment failed — intelligence synthesis unavailable for this turn.",
+                            },
+                        )
+                    )
+
+            parallel_tasks.append(asyncio.create_task(_run_crew()))
         else:
             yield StreamEvent(
                 event="step",
@@ -871,6 +928,52 @@ class IncidentOrchestrator:
                 status="skipped",
                 data={"message": "Crew Intelligence disabled by user"},
             )
+
+        async def _drain_parallel() -> None:
+            try:
+                await asyncio.gather(*parallel_tasks, return_exceptions=True)
+            finally:
+                await event_queue.put(None)
+
+        coordinator_task = asyncio.create_task(_drain_parallel())
+        try:
+            while True:
+                item = await event_queue.get()
+                if item is None:
+                    break
+                yield item
+        finally:
+            if not coordinator_task.done():
+                for t in parallel_tasks:
+                    t.cancel()
+                coordinator_task.cancel()
+
+        web_context = web_search_text or "No supplementary web intelligence available."
+        if state.document_context:
+            web_context = (
+                f"{web_context}\n\n=== Uploaded Document Evidence ===\n{state.document_context}"
+            )
+        if state.repo_scout_summary:
+            web_context = (
+                f"{web_context}\n\n=== Repo Scout Evidence ===\n{state.repo_scout_summary}"
+            )
+        if state.terraform_scout_summary:
+            web_context = (
+                f"{web_context}\n\n=== Terraform Scout Evidence ===\n{state.terraform_scout_summary}"
+            )
+        if state.hindsight_recalled or state.hindsight_reflection:
+            recalled_lines = "\n".join(
+                f"- [{m.get('type', 'memory')}] {m.get('text', '')}"
+                for m in state.hindsight_recalled[:6]
+            )
+            web_context = (
+                f"{web_context}\n\n=== Hindsight Historical Memory ===\n"
+                f"{recalled_lines}\n\nReflection:\n{state.hindsight_reflection}"
+            )
+        if state.ops_analyst_result:
+            web_context = f"{web_context}\n\n=== Ops Diagnostics ===\n{state.ops_analyst_result}"
+        if crew_text:
+            web_context = f"{web_context}\n\n=== CrewAI Intelligence Report ===\n{crew_text}"
 
         yield StreamEvent(
             event="step",

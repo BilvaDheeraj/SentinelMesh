@@ -21,7 +21,8 @@ COPY pyproject.toml ./
 RUN mkdir -p app && touch app/__init__.py \
     && pip install --no-cache-dir . uv \
     && pip uninstall -y sentinel-mesh-backend \
-    && rm -rf app
+    && rm -rf app \
+    && python -m spacy download en_core_web_sm
 
 COPY . .
 RUN mkdir -p logs

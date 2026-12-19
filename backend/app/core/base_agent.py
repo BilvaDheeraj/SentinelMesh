@@ -5,6 +5,7 @@ BaseAgent — abstract base class for all SentinelMesh specialist agents.
 from __future__ import annotations
 
 import abc
+import asyncio
 from typing import TYPE_CHECKING, Any, TypeVar
 
 from pydantic import BaseModel
@@ -12,7 +13,12 @@ from pydantic import BaseModel
 if TYPE_CHECKING:
     from langchain_core.language_models.chat_models import BaseChatModel
 
-from app.core.llm import get_llm
+from app.core.llm import (
+    GOOGLE_FAST_FALLBACKS,
+    TRANSIENT_LLM_MARKERS,
+    get_llm,
+    pick_agent_model,
+)
 from app.core.utils import load_prompt
 from logger import logger
 from settings import settings
@@ -31,6 +37,7 @@ def _runtime_llm_signature() -> tuple:
         settings.GOOGLE_API_KEY,
         settings.LLM_TEMPERATURE,
         settings.LLM_MAX_RETRIES,
+        settings.LLM_TIMEOUT,
     )
 
 
@@ -42,15 +49,64 @@ class _DynamicStructuredChain:
         self._output_schema = output_schema
         self._cached_sig: tuple | None = None
         self._cached_chain: Any = None
+        self._cached_model: str | None = None
 
     async def ainvoke(self, messages: Any, **kwargs: Any) -> Any:
         sig = _runtime_llm_signature()
-        if self._cached_chain is None or self._cached_sig != sig:
-            self._cached_chain = self._agent.llm.with_structured_output(
+        target_model = self._agent._llm_overrides.get("model_name") or pick_agent_model(
+            self._agent.agent_name
+        )
+        if self._cached_chain is None or self._cached_sig != sig or self._cached_model != target_model:
+            llm_instance = (
+                self._agent.llm
+                if target_model == (self._agent._llm_overrides.get("model_name") or settings.LLM_MODEL)
+                else get_llm(
+                    **{**self._agent._llm_overrides, "model_name": target_model}
+                )
+            )
+            self._cached_chain = llm_instance.with_structured_output(
                 self._output_schema, method="function_calling"
             )
             self._cached_sig = sig
-        return await self._cached_chain.ainvoke(messages, **kwargs)
+            self._cached_model = target_model
+
+        call_timeout = max(float(settings.LLM_TIMEOUT or 12.0), 5.0) + 3.0
+        try:
+            return await asyncio.wait_for(
+                self._cached_chain.ainvoke(messages, **kwargs),
+                timeout=call_timeout,
+            )
+        except Exception as exc:
+            is_google = (
+                (self._agent._llm_overrides.get("provider") or settings.LLM_PROVIDER).lower()
+                == "google"
+            )
+            err_str = str(exc)
+            is_transient = isinstance(exc, asyncio.TimeoutError) or any(
+                m in err_str for m in TRANSIENT_LLM_MARKERS
+            )
+            if not is_google or not is_transient:
+                raise
+
+            for fallback_model in GOOGLE_FAST_FALLBACKS:
+                if fallback_model == target_model:
+                    continue
+                logger.warning(
+                    f"[{self._agent.agent_name}] Model '{target_model}' hit {type(exc).__name__}; "
+                    f"rotating to '{fallback_model}'"
+                )
+                try:
+                    fb_llm = get_llm(provider="google", model_name=fallback_model)
+                    fb_chain = fb_llm.with_structured_output(
+                        self._output_schema, method="function_calling"
+                    )
+                    return await asyncio.wait_for(
+                        fb_chain.ainvoke(messages, **kwargs),
+                        timeout=call_timeout,
+                    )
+                except Exception as fb_exc:
+                    exc = fb_exc
+            raise exc
 
 
 class BaseAgent(abc.ABC):

@@ -24,22 +24,22 @@ export interface GraphContextPayload {
 const statusAccent = (role: "primary" | "upstream" | "downstream") => {
   if (role === "primary") {
     return {
-      border: "#ff3b5c",
-      bg: "rgba(255, 59, 92, 0.16)",
-      glow: "0 0 18px rgba(255, 59, 92, 0.4)",
+      border: "var(--ember)",
+      bg: "color-mix(in srgb, var(--ember) 14%, var(--surface-1))",
+      glow: "0 0 18px color-mix(in srgb, var(--ember) 35%, transparent)",
     };
   }
   if (role === "upstream") {
     return {
-      border: "#ffb020",
-      bg: "rgba(255, 176, 32, 0.14)",
-      glow: "0 0 14px rgba(255, 176, 32, 0.25)",
+      border: "var(--amber)",
+      bg: "color-mix(in srgb, var(--amber) 12%, var(--surface-1))",
+      glow: "0 0 14px color-mix(in srgb, var(--amber) 28%, transparent)",
     };
   }
   return {
-    border: "#00f0ff",
-    bg: "rgba(0, 240, 255, 0.12)",
-    glow: "0 0 14px rgba(0, 240, 255, 0.25)",
+    border: "var(--holo)",
+    bg: "color-mix(in srgb, var(--holo) 12%, var(--surface-1))",
+    glow: "0 0 14px color-mix(in srgb, var(--holo) 28%, transparent)",
   };
 };
 
@@ -74,11 +74,11 @@ export default function TopologyGraph({
         background: pStyle.bg,
         border: `1.5px solid ${pStyle.border}`,
         boxShadow: pStyle.glow,
-        color: "#eef6ff",
+        color: "var(--chrome)",
         borderRadius: 10,
         padding: "8px 14px",
         fontSize: 11,
-        fontFamily: "var(--font-jetbrains-mono), monospace",
+        fontFamily: 'var(--font-mono), "JetBrains Mono", monospace',
         fontWeight: 700,
       },
     });
@@ -96,11 +96,11 @@ export default function TopologyGraph({
           background: style.bg,
           border: `1px solid ${style.border}`,
           boxShadow: style.glow,
-          color: "#eef6ff",
+          color: "var(--chrome)",
           borderRadius: 8,
           padding: "6px 12px",
           fontSize: 11,
-          fontFamily: "var(--font-jetbrains-mono), monospace",
+          fontFamily: 'var(--font-mono), "JetBrains Mono", monospace',
         },
       });
       builtEdges.push({
@@ -108,8 +108,8 @@ export default function TopologyGraph({
         source: id,
         target: `primary:${centerName}`,
         animated: true,
-        style: { stroke: "#ffb020", strokeWidth: 1.8 },
-        markerEnd: { type: MarkerType.ArrowClosed, color: "#ffb020" },
+        style: { stroke: "var(--amber)", strokeWidth: 1.8 },
+        markerEnd: { type: MarkerType.ArrowClosed, color: "#d97706" },
       });
     });
 
@@ -126,11 +126,11 @@ export default function TopologyGraph({
           background: style.bg,
           border: `1px solid ${style.border}`,
           boxShadow: style.glow,
-          color: "#eef6ff",
+          color: "var(--chrome)",
           borderRadius: 8,
           padding: "6px 12px",
           fontSize: 11,
-          fontFamily: "var(--font-jetbrains-mono), monospace",
+          fontFamily: 'var(--font-mono), "JetBrains Mono", monospace',
         },
       });
       builtEdges.push({
@@ -138,8 +138,8 @@ export default function TopologyGraph({
         source: `primary:${centerName}`,
         target: id,
         animated: true,
-        style: { stroke: "#00f0ff", strokeWidth: 1.8 },
-        markerEnd: { type: MarkerType.ArrowClosed, color: "#00f0ff" },
+        style: { stroke: "var(--holo)", strokeWidth: 1.8 },
+        markerEnd: { type: MarkerType.ArrowClosed, color: "#0284c7" },
       });
     });
 
@@ -150,7 +150,7 @@ export default function TopologyGraph({
     return (
       <div className="h-full min-h-[280px] flex flex-col items-center justify-center text-center p-6 border border-dashed border-border-1 rounded-xl">
         <Network size={28} className="text-holo/60 mb-3 animate-pulse" />
-        <p className="text-xs font-mono text-chrome-dim">
+        <p className="text-xs sm:text-[13px] font-sans leading-relaxed text-chrome-dim">
           Run an incident analysis to render the live Neo4j blast-radius graph.
         </p>
       </div>
@@ -158,9 +158,9 @@ export default function TopologyGraph({
   }
 
   return (
-    <div className="h-[340px] w-full rounded-xl overflow-hidden border border-border-1 bg-void/70">
+    <div className="h-[340px] w-full rounded-xl overflow-hidden border border-border-1 bg-surface-2/70">
       <ReactFlow nodes={nodes} edges={edges} fitView>
-        <Background gap={18} size={1} color="rgba(0, 240, 255, 0.12)" />
+        <Background gap={18} size={1} color="rgba(2, 132, 199, 0.16)" />
         <Controls />
         <MiniMap
           nodeColor={(n) =>
@@ -168,9 +168,9 @@ export default function TopologyGraph({
               ? "#ff3b5c"
               : n.id.startsWith("up:")
                 ? "#ffb020"
-                : "#00f0ff"
+                : "#0284c7"
           }
-          maskColor="rgba(4, 6, 14, 0.7)"
+          maskColor="color-mix(in srgb, var(--obsidian) 70%, transparent)"
         />
       </ReactFlow>
     </div>

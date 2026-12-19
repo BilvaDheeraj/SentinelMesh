@@ -27,7 +27,7 @@ export default function NavBar({
       initial={{ y: -20, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
       transition={{ duration: 0.45, ease: "easeOut" }}
-      className="fixed top-0 w-full z-50 border-b border-border-1 bg-void/75 backdrop-blur-xl"
+      className="fixed top-0 w-full z-50 border-b border-border-1 bg-void/80 backdrop-blur-xl shadow-[0_8px_28px_-14px_color-mix(in_srgb,var(--holo)_22%,transparent)]"
     >
       <div className="max-w-7xl mx-auto px-5 h-14 flex items-center justify-between pr-44">
         <Link href="/" className="flex items-center gap-2.5 group">
@@ -54,7 +54,7 @@ export default function NavBar({
         </Link>
 
         {variant === "home" ? (
-          <div className="flex items-center gap-1.5 text-xs font-mono">
+          <div className="flex items-center gap-1.5 text-[13px] font-sans font-medium">
             <a
               href="#constellation"
               className="px-3 py-1.5 rounded-lg text-chrome-dim hover:text-holo transition-colors hidden md:block"
@@ -78,14 +78,14 @@ export default function NavBar({
             ))}
             <Link
               href="/chat"
-              className="ml-2 inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-gradient-to-r from-holo to-plasma text-void font-display font-bold text-xs shadow-[0_0_20px_rgba(0,240,255,0.35)] hover:shadow-[0_0_28px_rgba(0,255,157,0.5)] transition-all hover:scale-[1.03]"
+              className="holo-shimmer futuristic-glow-hover ml-2 inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-gradient-to-r from-holo to-plasma text-void font-display font-bold text-xs shadow-[0_0_20px_color-mix(in_srgb,var(--holo)_38%,transparent)] transition-all hover:scale-[1.03]"
             >
               <Sparkles size={13} />
               LAUNCH CONSOLE
             </Link>
           </div>
         ) : (
-          <div className="flex items-center gap-1 text-xs font-mono">
+          <div className="flex items-center gap-1 text-[13px] font-sans font-medium">
             {navItems.map((item) => {
               const active = pathname === item.href;
               return (

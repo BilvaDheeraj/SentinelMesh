@@ -7,6 +7,8 @@ and global structured error handling.
 
 from __future__ import annotations
 
+import asyncio
+from contextlib import asynccontextmanager
 import uuid
 
 from fastapi import FastAPI, Request
@@ -16,6 +18,29 @@ from fastapi.responses import JSONResponse
 from app.api import router as api_router
 from logger import logger
 from settings import settings
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    # Pre-warm guardrails Presidio engine in the background after port binding so /health is instant
+    # and the first query does not pay spaCy model load time.
+    async def _warm() -> None:
+        try:
+            from app.core.guardrails import _get_presidio_engines
+            from app.api.routes.stream import _get_orchestrator_cls
+
+            await asyncio.gather(
+                asyncio.to_thread(_get_presidio_engines),
+                asyncio.to_thread(_get_orchestrator_cls),
+            )
+        except Exception as exc:
+            logger.debug(f"[Warmup] background warmup skipped: {exc}")
+
+    warm_task = asyncio.create_task(_warm())
+    try:
+        yield
+    finally:
+        warm_task.cancel()
 
 
 def create_app() -> FastAPI:
@@ -28,6 +53,7 @@ def create_app() -> FastAPI:
         version=settings.APP_VERSION,
         docs_url="/docs",
         redoc_url="/redoc",
+        lifespan=_lifespan,
     )
 
     app.add_middleware(

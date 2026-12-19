@@ -93,6 +93,8 @@ class ChatService:
         step_name: str,
         status_: str,
         payload: str | None = None,
+        *,
+        commit: bool = True,
     ) -> None:
         ex = AgentExecution(
             chat_id=self._parse_uuid(session_id),
@@ -101,7 +103,8 @@ class ChatService:
             payload=payload,
         )
         self._db.add(ex)
-        await self._db.commit()
+        if commit:
+            await self._db.commit()
 
     async def get_executions(self, session_id: str) -> list[dict]:
         result = await self._db.execute(

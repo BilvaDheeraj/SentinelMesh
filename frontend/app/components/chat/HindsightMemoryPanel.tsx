@@ -71,16 +71,16 @@ export default function HindsightMemoryPanel({
     manualReflection || sessionMemory?.reflection || "";
 
   return (
-    <div className="space-y-3 text-xs font-mono">
+    <div className="space-y-3 text-xs font-sans">
       {/* Hindsight Connection Status Card */}
       <div className="p-3 rounded-xl bg-surface-2/80 border border-border-1 space-y-1.5">
         <div className="flex items-center justify-between">
-          <span className="flex items-center gap-1.5 text-holo font-semibold">
+          <span className="flex items-center gap-1.5 text-holo font-display font-bold text-xs">
             <BrainCircuit size={14} />
             Hindsight Memory
           </span>
           <span
-            className={`px-2 py-0.5 rounded-full text-[10px] border ${
+            className={`px-2 py-0.5 rounded-full font-mono text-[10px] border ${
               status?.connected
                 ? "bg-plasma/10 border-plasma/40 text-plasma"
                 : "bg-amber/10 border-amber/40 text-amber"
@@ -89,16 +89,16 @@ export default function HindsightMemoryPanel({
             {status?.connected ? "CONNECTED" : "CONFIGURE"}
           </span>
         </div>
-        <div className="text-[10px] text-chrome-dim truncate">
+        <div className="text-[11px] font-mono text-chrome-dim truncate">
           Bank: {sessionMemory?.bankId || status?.bank_id || "sentinel-mesh-sre"}
         </div>
         {sessionMemory?.retained && (
-          <div className="text-[10px] text-plasma">
+          <div className="text-[11px] font-sans text-plasma">
             ✓ Latest incident retained into Hindsight bank
           </div>
         )}
         {status && !status.connected && (
-          <p className="text-[10px] text-chrome-dim leading-relaxed">
+          <p className="text-xs font-sans text-chrome-dim leading-relaxed">
             {status.message}
           </p>
         )}
@@ -115,7 +115,7 @@ export default function HindsightMemoryPanel({
               key={m}
               type="button"
               onClick={() => setMode(m)}
-              className={`flex-1 py-1 rounded-lg text-[10px] uppercase transition-colors ${
+              className={`flex-1 py-1 rounded-lg text-[11px] font-display font-semibold uppercase transition-colors ${
                 mode === m
                   ? "bg-holo text-void font-bold"
                   : "bg-surface-3 text-chrome-dim"
@@ -131,7 +131,7 @@ export default function HindsightMemoryPanel({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Query Hindsight memory..."
-            className="flex-1 bg-void/70 border border-border-1 rounded-lg px-2.5 py-1.5 text-[11px] text-chrome focus:outline-none focus:border-holo"
+            className="flex-1 bg-void/70 border border-border-1 rounded-lg px-2.5 py-1.5 text-xs font-chat text-chrome focus:outline-none focus:border-holo"
           />
           <button
             type="submit"
@@ -150,11 +150,11 @@ export default function HindsightMemoryPanel({
           animate={{ opacity: 1, y: 0 }}
           className="p-3 rounded-xl bg-quantum/10 border border-quantum/35 space-y-1"
         >
-          <div className="flex items-center gap-1.5 text-[10px] uppercase text-quantum font-bold">
+          <div className="flex items-center gap-1.5 text-[11px] font-display uppercase text-quantum font-bold">
             <Sparkles size={11} />
             Hindsight Reflection
           </div>
-          <p className="text-[11px] text-chrome leading-relaxed whitespace-pre-wrap">
+          <p className="text-xs font-chat text-chrome leading-relaxed whitespace-pre-wrap">
             {reflectionText}
           </p>
         </motion.div>
@@ -162,7 +162,7 @@ export default function HindsightMemoryPanel({
 
       {/* Recalled Memories */}
       <div className="space-y-2">
-        <div className="text-[10px] uppercase tracking-wider text-chrome-dim flex items-center gap-1.5 px-1">
+        <div className="text-[11px] font-display font-bold uppercase tracking-wider text-chrome-dim flex items-center gap-1.5 px-1">
           <Database size={11} />
           Recalled Memories ({recalledList.length})
         </div>
@@ -174,16 +174,16 @@ export default function HindsightMemoryPanel({
               animate={{ opacity: 1, x: 0 }}
               className="p-2.5 rounded-xl bg-surface-2/70 border border-border-1 space-y-1"
             >
-              <span className="inline-block text-[9px] uppercase px-1.5 py-0.5 rounded bg-holo/15 text-holo">
+              <span className="inline-block font-mono text-[10px] uppercase px-1.5 py-0.5 rounded bg-holo/15 text-holo">
                 {item.type}
               </span>
-              <p className="text-[11px] text-chrome leading-relaxed">
+              <p className="text-xs font-chat text-chrome leading-relaxed">
                 {item.text}
               </p>
             </motion.div>
           ))
         ) : (
-          <p className="text-[11px] text-chrome-dim px-1">
+          <p className="text-xs font-sans text-chrome-dim px-1">
             No memories recalled yet for this session.
           </p>
         )}
@@ -194,7 +194,7 @@ export default function HindsightMemoryPanel({
         onSubmit={handleRetain}
         className="p-3 rounded-xl bg-surface-2/60 border border-border-1 space-y-2"
       >
-        <div className="text-[10px] uppercase text-plasma">
+        <div className="text-[11px] font-display font-bold uppercase text-plasma">
           Retain Operator Knowledge
         </div>
         <div className="flex gap-1.5">
@@ -202,7 +202,7 @@ export default function HindsightMemoryPanel({
             value={note}
             onChange={(e) => setNote(e.target.value)}
             placeholder="Save post-mortem fact to bank..."
-            className="flex-1 bg-void/70 border border-border-1 rounded-lg px-2.5 py-1.5 text-[11px] text-chrome focus:outline-none focus:border-plasma"
+            className="flex-1 bg-void/70 border border-border-1 rounded-lg px-2.5 py-1.5 text-xs font-chat text-chrome focus:outline-none focus:border-plasma"
           />
           <button
             type="submit"

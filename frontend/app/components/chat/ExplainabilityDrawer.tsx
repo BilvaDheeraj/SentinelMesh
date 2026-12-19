@@ -101,22 +101,22 @@ export function ExplainabilityModal({
               </button>
             </div>
 
-            <div className="p-5 overflow-y-auto space-y-4 text-xs font-mono">
+            <div className="p-5 overflow-y-auto space-y-4 text-sm font-sans">
               {event.detail && (
                 <div className="p-3.5 rounded-xl bg-surface-2 border border-border-1">
-                  <div className="text-[10px] uppercase tracking-wider text-chrome-dim mb-1">
+                  <div className="text-[11px] font-display font-bold uppercase tracking-wider text-chrome-dim mb-1">
                     Description
                   </div>
-                  <p className="text-chrome leading-relaxed">{event.detail}</p>
+                  <p className="font-sans text-sm text-chrome leading-relaxed">{event.detail}</p>
                 </div>
               )}
 
               {event.inputHint && (
                 <div className="p-3.5 rounded-xl bg-surface-2 border border-border-1">
-                  <div className="text-[10px] uppercase tracking-wider text-holo mb-1">
+                  <div className="text-[11px] font-display font-bold uppercase tracking-wider text-holo mb-1">
                     Input Payload
                   </div>
-                  <p className="text-chrome-dim whitespace-pre-wrap break-words">
+                  <p className="font-mono text-xs text-chrome-dim whitespace-pre-wrap break-words">
                     {event.inputHint}
                   </p>
                 </div>
@@ -124,10 +124,10 @@ export function ExplainabilityModal({
 
               {event.outputHint && (
                 <div className="p-3.5 rounded-xl bg-surface-2 border border-plasma/25">
-                  <div className="text-[10px] uppercase tracking-wider text-plasma mb-1">
+                  <div className="text-[11px] font-display font-bold uppercase tracking-wider text-plasma mb-1">
                     Output Summary
                   </div>
-                  <p className="text-chrome whitespace-pre-wrap break-words">
+                  <p className="font-chat text-[13.5px] text-chrome leading-relaxed whitespace-pre-wrap break-words">
                     {event.outputHint}
                   </p>
                 </div>
@@ -135,10 +135,10 @@ export function ExplainabilityModal({
 
               {event.errorInfo && (
                 <div className="p-3.5 rounded-xl bg-ember/10 border border-ember/40">
-                  <div className="text-[10px] uppercase tracking-wider text-ember mb-1">
+                  <div className="text-[11px] font-display font-bold uppercase tracking-wider text-ember mb-1">
                     Error Detail
                   </div>
-                  <p className="text-ember whitespace-pre-wrap break-words">
+                  <p className="font-mono text-xs text-ember whitespace-pre-wrap break-words">
                     {event.errorInfo}
                   </p>
                 </div>
@@ -146,10 +146,10 @@ export function ExplainabilityModal({
 
               {event.rawData && (
                 <div>
-                  <div className="text-[10px] uppercase tracking-wider text-chrome-dim mb-1.5">
+                  <div className="text-[11px] font-display font-bold uppercase tracking-wider text-chrome-dim mb-1.5">
                     Raw Telemetry JSON
                   </div>
-                  <pre className="p-4 rounded-xl bg-void/90 border border-border-1 text-[11px] text-holo/90 overflow-x-auto max-h-72">
+                  <pre className="p-4 rounded-xl bg-surface-2/90 border border-border-1 font-mono text-[11px] text-holo overflow-x-auto max-h-72">
                     {JSON.stringify(event.rawData, null, 2)}
                   </pre>
                 </div>
@@ -178,11 +178,12 @@ export function ExplainabilityCard({
       layout
       initial={{ opacity: 0, x: 16 }}
       animate={{ opacity: 1, x: 0 }}
+      whileHover={{ x: 3 }}
       transition={{ duration: 0.25 }}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onClick={() => onOpen(event)}
-      className="relative cursor-pointer rounded-xl border border-border-1 bg-surface-2/70 hover:border-holo/50 hover:bg-surface-3/80 p-3 transition-all group"
+      className="futuristic-glow-hover relative cursor-pointer rounded-xl border border-border-1 bg-surface-2/75 hover:border-holo/60 hover:bg-surface-3/85 p-3 transition-all group"
     >
       <div className="flex items-center justify-between gap-2 mb-1.5">
         <div className="flex items-center gap-2 min-w-0">
@@ -195,7 +196,7 @@ export function ExplainabilityCard({
             />
             {event.status}
           </span>
-          <span className="text-[11px] font-mono font-semibold text-chrome truncate">
+          <span className="text-xs font-display font-bold text-chrome truncate">
             {event.agent}
           </span>
         </div>
@@ -208,7 +209,7 @@ export function ExplainabilityCard({
       <div className="text-[11px] font-mono text-holo/90 mb-1 truncate">
         {event.step}
       </div>
-      <p className="text-[11px] font-mono text-chrome-dim line-clamp-2 leading-relaxed">
+      <p className="text-xs font-sans text-chrome-dim line-clamp-2 leading-relaxed">
         {event.outputHint || event.errorInfo || event.detail}
       </p>
 

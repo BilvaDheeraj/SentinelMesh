@@ -25,8 +25,10 @@ const config: Config = {
         "border-2": "var(--border-2)",
       },
       fontFamily: {
-        mono: ["var(--font-jetbrains-mono)", "JetBrains Mono", "monospace"],
-        display: ["var(--font-space-grotesk)", "Space Grotesk", "sans-serif"],
+        sans: ["var(--font-sans)", "Inter", "system-ui", "sans-serif"],
+        display: ["var(--font-display)", "Plus Jakarta Sans", "system-ui", "sans-serif"],
+        chat: ["var(--font-chat)", "IBM Plex Sans", "system-ui", "sans-serif"],
+        mono: ["var(--font-mono)", "JetBrains Mono", "monospace"],
       },
       animation: {
         "spin-slow": "spin 12s linear infinite",
